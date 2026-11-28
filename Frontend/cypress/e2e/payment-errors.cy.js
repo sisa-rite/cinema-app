@@ -133,9 +133,15 @@ describe("Payment errors", () => {
     const email = uniqueEmail();
     findOuluScreening().then((screeningId) => {
       holdAsGuest(screeningId, email).then((hold) => {
+        // The checkout stores the e-mail once the booking has loaded; wait for it, or the
+        // stored e-mail could come back after it was cleared.
+        cy.get('[data-testid="booking-reference"]').should("have.text", hold.reference);
         // A new tab, or a link opened in another browser, has no stored e-mail.
-        cy.window().then((win) => win.sessionStorage.clear());
-        cy.visit(`/checkout/${hold.reference}`);
+        cy.visit(`/checkout/${hold.reference}`, {
+          onBeforeLoad(win) {
+            win.sessionStorage.clear();
+          },
+        });
 
         cy.contains("h1", "Find your booking");
         cy.get("#checkout-email").should("have.value", "");
