@@ -25,7 +25,9 @@ export function readApiOrigin() {
   return cy.wait("@movieList").then(({ request }) => new URL(request.url).origin);
 }
 
-// The first Oulu screening more than 1 hour away, so its sales stay open during the test.
+// The Oulu screening of the first movie with the most free seats, more than 1 hour away so its
+// sales stay open. Paid seats stay sold, so taking the first screening would fill the one the
+// other customer specs use within a few runs.
 export function findOuluScreening() {
   cy.intercept("GET", "**/api/movies/*", (req) => {
     // Without this the browser may revalidate and get an empty 304 instead of the movie.
@@ -34,12 +36,21 @@ export function findOuluScreening() {
   cy.visit("/movies?city=oulu");
   cy.get(MOVIE_LINKS).first().click();
   cy.get('a[href^="/screenings/"]').should("exist");
-  return lastResponse("@movie").then(({ response }) => {
-    const screening = response.body.screenings.find(
+  return lastResponse("@movie").then(({ request, response }) => {
+    const origin = new URL(request.url).origin;
+    const candidates = response.body.screenings.filter(
       ({ startsAt }) => Date.parse(startsAt) > Date.now() + HOUR,
     );
-    expect(screening, "an Oulu screening more than 1 hour away").to.exist;
-    return screening.id;
+    expect(candidates, "Oulu screenings more than 1 hour away").not.to.be.empty;
+
+    const freeSeats = [];
+    for (const { id } of candidates) {
+      cy.request(`${origin}/api/screenings/${id}/seats`).then(({ body }) => {
+        const count = body.seats.filter(({ state }) => state === "available").length;
+        freeSeats.push({ id, count });
+      });
+    }
+    return cy.then(() => freeSeats.reduce((best, next) => (next.count > best.count ? next : best)).id);
   });
 }
 
