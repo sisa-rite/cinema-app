@@ -135,12 +135,36 @@ describe("Lonely seat warning", () => {
     });
   });
 
+  it("does not warn when one seat is left over in the gap anyway", () => {
+    openScreening({ row: "x....xxxxx" }).then((seatAt) => {
+      // 4 free seats, 3 tickets: one seat stays empty wherever they sit.
+      [3, 4, 5].forEach((posX) => toggleSeat(seatAt(posX)));
+      clickContinue();
+      expectEmailStepWithoutWarning();
+    });
+  });
+
+  it("warns when the single empty seat was avoidable in the gap", () => {
+    openScreening({ row: "x....xxxxx" }).then((seatAt) => {
+      // 4 free seats, 2 tickets in the middle: sitting at one end would leave 2 together.
+      [3, 4].forEach((posX) => toggleSeat(seatAt(posX)));
+      clickContinue();
+      cy.get(DIALOG)
+        .should("be.visible")
+        .and("contain", seatText(seatAt(2)))
+        .and("contain", seatText(seatAt(5)));
+    });
+  });
+
   it("warns about a single empty seat at the end of the row", () => {
     cy.viewport(375, 667);
-    openScreening({ row: "xxxxxxxx.." }).then((seatAt) => {
+    openScreening({ row: "xxxxxxx..." }).then((seatAt) => {
       toggleSeat(seatAt(9));
       clickContinue();
-      cy.get(DIALOG).should("be.visible").and("contain", seatText(seatAt(10)));
+      cy.get(DIALOG)
+        .should("be.visible")
+        .and("contain", seatText(seatAt(8)))
+        .and("contain", seatText(seatAt(10)));
       cy.document().then((doc) => {
         expect(doc.documentElement.scrollWidth, "no horizontal scroll").to.be.at.most(375);
       });
