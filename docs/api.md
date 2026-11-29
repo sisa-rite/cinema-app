@@ -361,7 +361,7 @@ A customer may hold at most **6 reserved tickets per screening**.
 1. **What counts:** tickets (seats and wheelchair spaces, adult and child) of the customer's bookings (`bookings.user_id`) for the same screening with status `reserved` and `payment_deadline > now()`, excluding the booking being reserved → `alreadyReserved`. The tickets of the booking being reserved → `requested`.
 2. **Check:** `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT` (rule 7 of `/reserve`). Exactly 6 is allowed.
 3. **Concurrency:** `/reserve` locks the user row before the booking row (rules above), so two parallel reservations of the same customer are counted one after the other. This is the same lock order as `POST /api/bookings` (user row first).
-4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) stay limited to 10 tickets per booking (BR-005). Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
+4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) stay limited to 10 tickets per booking. Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
 
 Error response:
 
@@ -551,7 +551,7 @@ Protected (any role). Response `200`: `{ "user": { …user object… } }`. Missi
 
 ---
 
-## Roles and access — BR-010 (Sprint 5)
+## Roles and access — BR-018 (Sprint 5)
 
 | Role | What it can use |
 |---|---|
