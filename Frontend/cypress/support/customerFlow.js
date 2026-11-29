@@ -1,6 +1,7 @@
 // Guest checkout through the UI against the real backend, shared by the payment and
 // admin-to-customer specs.
 import { requiresAgeCheck } from "../../src/utils/ageRating.js";
+import { findNewLonelySeats, isHallMoreThanHalfFull } from "../../src/utils/lonelySeats.js";
 
 export const MOVIE_LINKS = 'a[href^="/movies/"]';
 export const AVAILABLE_SEATS = '[data-testid="seat-map"] button[aria-label$=", available"]';
@@ -54,6 +55,22 @@ export function findOuluScreening() {
   });
 }
 
+// Call after "Continue" with the seats response aliased as @seats. Earlier runs fill the
+// seeded halls, so the lonely seat warning (FR-011 has its own spec) may show: accept it.
+export function continueAnywayIfLonely() {
+  lastResponse("@seats").its("response.body.seats").then((seats) => {
+    cy.get('[data-testid="seat-map"] button[aria-label$=", selected"]').then((buttons) => {
+      const selectedLabels = new Set([...buttons].map((button) => button.getAttribute("aria-label")));
+      const selectedIds = seats
+        .filter((seat) => selectedLabels.has(`Row ${seat.rowNumber}, seat ${seat.seatNumber}, selected`))
+        .map((seat) => seat.id);
+      if (isHallMoreThanHalfFull(seats) && findNewLonelySeats(seats, selectedIds).length > 0) {
+        cy.get('[data-testid="lonely-seat-warning"]').contains("button", "Continue anyway").click();
+      }
+    });
+  });
+}
+
 // Selects the first available seats as a guest and holds them; yields the hold response.
 export function holdAsGuest(screeningId, email, seatCount = 1) {
   cy.intercept("GET", "**/api/screenings/*/seats", (req) => {
@@ -71,6 +88,7 @@ export function holdAsGuest(screeningId, email, seatCount = 1) {
   }
   cy.contains("h2", `Your tickets (${seatCount})`);
   cy.contains("button", "Continue").click();
+  continueAnywayIfLonely();
   // The real age rating (FR-010 has its own spec): confirm the ID-check warning if shown.
   lastResponse("@seats").its("response.body.screening.movie.ageRating").then((ageRating) => {
     if (requiresAgeCheck(ageRating)) cy.contains("button", "I understand, continue").click();
