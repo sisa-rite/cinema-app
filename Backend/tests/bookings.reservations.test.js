@@ -134,6 +134,43 @@ async function findAvailableSeat(screeningId) {
   return rows[0].id;
 }
 
+async function findAvailableSeats(screeningId, count) {
+  const { rows } = await pool.query(
+    `SELECT seat.id
+     FROM seats AS seat
+     WHERE seat.hall_id = (
+       SELECT hall_id FROM screenings WHERE id = $1
+     )
+       AND seat.type = 'normal'
+       AND NOT EXISTS (
+         SELECT 1
+         FROM tickets AS ticket
+         WHERE ticket.screening_id = $1 AND ticket.seat_id = seat.id
+       )
+     ORDER BY seat.row_number, seat.seat_number
+     LIMIT $2`,
+    [screeningId, count],
+  );
+  assert.equal(rows.length, count, "expected enough available normal seats");
+  return rows.map(({ id }) => id);
+}
+
+async function createCustomerHoldForTickets(
+  customer,
+  screeningId,
+  seatCount,
+  wheelchairSpaces = 0,
+) {
+  const seatIds =
+    seatCount > 0 ? await findAvailableSeats(screeningId, seatCount) : [];
+  const response = await request(app)
+    .post("/api/bookings")
+    .set("Authorization", `Bearer ${customer.token}`)
+    .send({ screeningId, seatIds, wheelchairSpaces });
+  if (response.status === 201) createdReferences.push(response.body.reference);
+  return response;
+}
+
 async function createCustomerHold(customer, screeningId, seatId) {
   const response = await request(app)
     .post("/api/bookings")
@@ -163,6 +200,259 @@ function cashierToken() {
     { algorithm: "HS256", expiresIn: "1h" },
   );
 }
+
+test(
+  "reservation limit allows six tickets and rejects seven with details",
+  { skip: !hasDatabase },
+  async () => {
+    const sixTicketCustomer = await registerCustomer();
+    const sixTicketScreening = await createScreening();
+    const sixTicketHold = await createCustomerHoldForTickets(
+      sixTicketCustomer,
+      sixTicketScreening.id,
+      6,
+    );
+    assert.equal(sixTicketHold.status, 201);
+    const sixTicketReservation = await reserve(
+      sixTicketCustomer,
+      sixTicketHold.body.reference,
+    );
+    assert.equal(sixTicketReservation.status, 200);
+    assert.equal(sixTicketReservation.body.seats.length, 6);
+
+    const sevenTicketCustomer = await registerCustomer();
+    const sevenTicketScreening = await createScreening();
+    const sevenTicketHold = await createCustomerHoldForTickets(
+      sevenTicketCustomer,
+      sevenTicketScreening.id,
+      7,
+    );
+    assert.equal(sevenTicketHold.status, 201);
+    const sevenTicketReservation = await reserve(
+      sevenTicketCustomer,
+      sevenTicketHold.body.reference,
+    );
+    assert.equal(sevenTicketReservation.status, 409);
+    assert.equal(sevenTicketReservation.body.error.code, "RESERVATION_LIMIT");
+    assert.equal(
+      sevenTicketReservation.body.error.message,
+      "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+    );
+    assert.deepEqual(sevenTicketReservation.body.error.details, {
+      limit: 6,
+      alreadyReserved: 0,
+      requested: 7,
+    });
+  },
+);
+
+test(
+  "reservation limit counts prior reservations and allows exactly six",
+  { skip: !hasDatabase },
+  async () => {
+    const customer = await registerCustomer();
+    const screening = await createScreening();
+    const firstHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      4,
+    );
+    const threeTicketHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      3,
+    );
+    const twoTicketHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      2,
+    );
+    assert.equal(firstHold.status, 201);
+    assert.equal(threeTicketHold.status, 201);
+    assert.equal(twoTicketHold.status, 201);
+
+    const firstReservation = await reserve(customer, firstHold.body.reference);
+    assert.equal(firstReservation.status, 200);
+
+    const threeTicketReservation = await reserve(
+      customer,
+      threeTicketHold.body.reference,
+    );
+    assert.equal(threeTicketReservation.status, 409);
+    assert.equal(threeTicketReservation.body.error.code, "RESERVATION_LIMIT");
+    assert.deepEqual(threeTicketReservation.body.error.details, {
+      limit: 6,
+      alreadyReserved: 4,
+      requested: 3,
+    });
+
+    const twoTicketReservation = await reserve(
+      customer,
+      twoTicketHold.body.reference,
+    );
+    assert.equal(twoTicketReservation.status, 200);
+  },
+);
+
+test(
+  "wheelchair spaces count toward the reservation limit",
+  { skip: !hasDatabase },
+  async () => {
+    const customer = await registerCustomer();
+    const screening = await createScreening({ requiresWheelchairSpaces: true });
+    const seatHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      6,
+    );
+    assert.equal(seatHold.status, 201);
+    assert.equal((await reserve(customer, seatHold.body.reference)).status, 200);
+
+    const wheelchairHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      0,
+      1,
+    );
+    assert.equal(wheelchairHold.status, 201);
+    assert.equal(wheelchairHold.body.wheelchairSpaces, 1);
+    const wheelchairReservation = await reserve(
+      customer,
+      wheelchairHold.body.reference,
+    );
+    assert.equal(wheelchairReservation.status, 409);
+    assert.equal(
+      wheelchairReservation.body.error.code,
+      "RESERVATION_LIMIT",
+    );
+    assert.deepEqual(wheelchairReservation.body.error.details, {
+      limit: 6,
+      alreadyReserved: 6,
+      requested: 1,
+    });
+  },
+);
+
+test(
+  "other screenings, expired or cancelled reservations, paid bookings, and holds do not count",
+  { skip: !hasDatabase },
+  async () => {
+    for (const priorState of [
+      "other-screening",
+      "expired",
+      "cancelled",
+      "paid",
+      "held",
+    ]) {
+      const customer = await registerCustomer();
+      const screening = await createScreening();
+      const priorScreening =
+        priorState === "other-screening"
+          ? await createScreening()
+          : screening;
+      const priorHold = await createCustomerHoldForTickets(
+        customer,
+        priorScreening.id,
+        4,
+      );
+      assert.equal(priorHold.status, 201);
+
+      if (priorState === "expired" || priorState === "cancelled") {
+        assert.equal(
+          (await reserve(customer, priorHold.body.reference)).status,
+          200,
+        );
+        if (priorState === "expired") {
+          await pool.query(
+            `UPDATE bookings
+             SET payment_deadline = now() - INTERVAL '1 minute'
+             WHERE reference = $1`,
+            [priorHold.body.reference],
+          );
+        } else {
+          const cancelled = await request(app)
+            .post(`/api/bookings/${priorHold.body.reference}/cancel`)
+            .set("Authorization", `Bearer ${customer.token}`);
+          assert.equal(cancelled.status, 200);
+        }
+      } else if (priorState === "paid") {
+        assert.equal(
+          (await pay(customer, priorHold.body.reference)).status,
+          200,
+        );
+      }
+
+      const requestedHold = await createCustomerHoldForTickets(
+        customer,
+        screening.id,
+        3,
+      );
+      assert.equal(requestedHold.status, 201);
+      const requestedReservation = await reserve(
+        customer,
+        requestedHold.body.reference,
+      );
+      assert.equal(
+        requestedReservation.status,
+        200,
+        `${priorState} tickets must not count`,
+      );
+    }
+  },
+);
+
+test(
+  "a seven-ticket hold can still be paid immediately",
+  { skip: !hasDatabase },
+  async () => {
+    const customer = await registerCustomer();
+    const screening = await createScreening();
+    const hold = await createCustomerHoldForTickets(customer, screening.id, 7);
+    assert.equal(hold.status, 201);
+    const reservation = await reserve(customer, hold.body.reference);
+    assert.equal(reservation.status, 409);
+    assert.equal(reservation.body.error.code, "RESERVATION_LIMIT");
+    const payment = await pay(customer, hold.body.reference);
+    assert.equal(payment.status, 200);
+    assert.equal(payment.body.status, "paid");
+    assert.equal(payment.body.seats.length, 7);
+  },
+);
+
+test(
+  "parallel reservations for one customer cannot exceed six tickets",
+  { skip: !hasDatabase },
+  async () => {
+    const customer = await registerCustomer();
+    const screening = await createScreening();
+    const firstHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      4,
+    );
+    const secondHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      4,
+    );
+    assert.equal(firstHold.status, 201);
+    assert.equal(secondHold.status, 201);
+
+    const reservations = await Promise.all([
+      reserve(customer, firstHold.body.reference),
+      reserve(customer, secondHold.body.reference),
+    ]);
+    assert.equal(reservations.filter(({ status }) => status === 200).length, 1);
+    assert.equal(reservations.filter(({ status }) => status === 409).length, 1);
+    const rejected = reservations.find(({ status }) => status === 409);
+    assert.equal(rejected.body.error.code, "RESERVATION_LIMIT");
+    assert.deepEqual(rejected.body.error.details, {
+      limit: 6,
+      alreadyReserved: 4,
+      requested: 4,
+    });
+  },
+);
 
 test(
   "reservation ownership, role checks, deadline, and idempotency",
