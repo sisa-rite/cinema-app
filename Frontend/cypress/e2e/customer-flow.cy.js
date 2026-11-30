@@ -1,5 +1,6 @@
 // Runs against the real backend and database. Movies, screenings and seats
 // are always picked from the UI, so the tests survive reseeding and reruns.
+import { continueAnywayIfLonely } from "../support/customerFlow.js";
 
 const MOVIE_LINKS = 'a[href^="/movies/"]';
 const SHOWTIME_LINKS = 'a[href^="/screenings/"]';
@@ -15,7 +16,7 @@ function withoutAgeRating() {
     req.on("before:response", (res) => {
       res.body.screening.movie.ageRating = null;
     });
-  });
+  }).as("seats");
 }
 
 function openFirstScreening() {
@@ -86,6 +87,7 @@ describe("Customer flow", () => {
         picked.forEach(({ label }) => cy.get(`[aria-label="${label}"]`).click());
         cy.contains("h2", "Your tickets (2)");
         cy.contains("button", "Continue").click();
+        continueAnywayIfLonely();
         cy.get('input[type="email"]').type(email);
         cy.contains("button", "Hold my seats").click();
 

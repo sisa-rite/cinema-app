@@ -10,6 +10,7 @@ import SelectionSummary from "../components/SelectionSummary.jsx";
 import StateMessage from "../components/StateMessage.jsx";
 import { saveBookingEmail } from "../utils/bookingStorage.js";
 import { formatDayLabel, formatTime } from "../utils/format.js";
+import { findNewLonelySeats, isHallMoreThanHalfFull } from "../utils/lonelySeats.js";
 import { MAX_TICKETS, fitTicketTypes } from "../utils/tickets.js";
 
 const DEFAULT_TITLE = "Rio Theatres";
@@ -56,6 +57,10 @@ function SeatSelection({ initialData, initialLoadedAt }) {
   const selectedSeats = seats
     .filter((seat) => selection.ids.includes(seat.id))
     .sort(bySeatPosition);
+  // FR-011: only a hall that is more than half full warns about single empty seats.
+  const lonelySeats = isHallMoreThanHalfFull(seats)
+    ? findNewLonelySeats(seats, selection.ids).sort(bySeatPosition)
+    : [];
   const maxSeats = MAX_TICKETS - wheelchairSpaces;
 
   // Seats change in several places (clicks, refresh, taken seats); adjusting the
@@ -225,6 +230,7 @@ function SeatSelection({ initialData, initialLoadedAt }) {
             movieTitle={movie.title}
             ageRating={movie.ageRating}
             seats={selectedSeats}
+            lonelySeats={lonelySeats}
             prices={screening.prices}
             childMaxAge={screening.childMaxAge}
             ticketTypes={types}

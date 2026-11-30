@@ -3,6 +3,7 @@
 import { requiresAgeCheck } from "../../src/utils/ageRating.js";
 import { formatDayLabel, formatTime } from "../../src/utils/format.js";
 import { signUp, uniqueEmail } from "../support/customerAccount.js";
+import { continueAnywayIfLonely } from "../support/customerFlow.js";
 
 const MOVIE_LINKS = 'a[href^="/movies/"]';
 const AVAILABLE_SEATS = '[data-testid="seat-map"] button[aria-label$=", available"]';
@@ -61,6 +62,7 @@ function holdSeat(screeningId, { seat, guestEmail } = {}) {
     const seatLabel = label.replace(/, available$/, "");
     cy.get(`[aria-label="${label}"]`).click();
     cy.contains("button", "Continue").click();
+    continueAnywayIfLonely();
     // The real age rating (FR-010 has its own spec): confirm the ID-check warning if shown.
     lastResponse("@seats").its("response.body.screening.movie.ageRating").then((ageRating) => {
       if (requiresAgeCheck(ageRating)) cy.contains("button", "I understand, continue").click();

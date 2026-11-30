@@ -5,6 +5,7 @@ import { requiresAgeCheck } from "../utils/ageRating.js";
 import { formatPrice } from "../utils/format.js";
 import { MAX_TICKETS, ticketsTotal } from "../utils/tickets.js";
 import AgeRatingDialog from "./AgeRatingDialog.jsx";
+import LonelySeatDialog from "./LonelySeatDialog.jsx";
 import TicketCounter from "./TicketCounter.jsx";
 
 const GOLD_BUTTON_CLASSES =
@@ -48,6 +49,7 @@ function SelectionSummary({
   movieTitle,
   ageRating = null,
   seats,
+  lonelySeats = [],
   prices,
   childMaxAge,
   ticketTypes,
@@ -70,6 +72,10 @@ function SelectionSummary({
   const [ageDialogRequest, setAgeDialogRequest] = useState(0);
   // Storing the screening id (not a boolean) makes the confirmation reset for another screening.
   const [ageConfirmedFor, setAgeConfirmedFor] = useState(null);
+  const [lonelyDialogRequest, setLonelyDialogRequest] = useState(0);
+  // "Continue anyway" holds for exactly this screening and these seats; any change asks again.
+  const selectionKey = `${screeningId}:${seats.map((seat) => seat.id).sort((a, b) => a - b).join(",")}`;
+  const [lonelyConfirmedFor, setLonelyConfirmedFor] = useState(null);
   const ticketCount = seats.length + wheelchairSpaces;
   const assignedSeats = ticketTypes.adult + ticketTypes.child;
   const unassignedSeats = seats.length - assignedSeats;
@@ -77,8 +83,19 @@ function SelectionSummary({
   const showEmailStep = step === "email" && canContinue;
   const wheelchairMax = Math.min(wheelchairAvailable, MAX_TICKETS - seats.length);
   const needsAgeCheck = requiresAgeCheck(ageRating) && ageConfirmedFor !== screeningId;
+  const needsLonelyCheck = lonelySeats.length > 0 && lonelyConfirmedFor !== selectionKey;
 
   function handleContinue() {
+    if (needsLonelyCheck) setLonelyDialogRequest((n) => n + 1);
+    else continueAfterLonelyCheck();
+  }
+
+  function confirmLonelySeats() {
+    setLonelyConfirmedFor(selectionKey);
+    continueAfterLonelyCheck();
+  }
+
+  function continueAfterLonelyCheck() {
     if (needsAgeCheck) setAgeDialogRequest((n) => n + 1);
     else setStep("email");
   }
@@ -250,6 +267,11 @@ function SelectionSummary({
         </button>
       )}
 
+      <LonelySeatDialog
+        openRequest={lonelyDialogRequest}
+        seats={lonelySeats}
+        onContinue={confirmLonelySeats}
+      />
       {requiresAgeCheck(ageRating) && (
         <AgeRatingDialog
           openRequest={ageDialogRequest}
