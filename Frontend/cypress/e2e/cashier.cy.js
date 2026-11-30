@@ -35,7 +35,7 @@ function logInAsCashier() {
   cy.visit("/staff/login");
   staffLogIn("cashier.oulu@rio.test");
   cy.location("pathname").should("eq", "/cashier");
-  cy.contains("h1", "Find booking");
+  cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
 }
 
 function search(mode, value) {
@@ -44,7 +44,7 @@ function search(mode, value) {
   cy.get(mode === "Booking reference" ? "#cashier-reference" : "#cashier-email")
     .clear()
     .type(value);
-  cy.contains("button", "Find").click();
+  cy.contains("button", /^Find$/).click();
 }
 
 // Stays on purpose: the payment deadline cannot be moved from Cypress, so the server's
@@ -196,6 +196,31 @@ describe("Cashier", () => {
         cancelWithToken(apiOrigin, reference, token);
       });
     });
+  });
+
+  it("switches tabs with the mouse and the keyboard and keeps the tab in the URL", () => {
+    logInAsCashier();
+    cy.get("#cashier-reference").type("rio-abc");
+
+    cy.contains('[role="tab"]', "Sell tickets")
+      .should("have.attr", "aria-selected", "false")
+      .and("have.attr", "tabindex", "-1")
+      .click();
+    cy.location("search").should("eq", "?tab=sell");
+    cy.get("#cashier-panel-sell").should("be.visible").and("contain", "Coming soon");
+    cy.get("#cashier-panel-find").should("not.be.visible");
+
+    cy.focused().should("have.id", "cashier-tab-sell").trigger("keydown", { key: "ArrowRight" });
+    cy.focused().should("have.id", "cashier-tab-find").and("have.attr", "aria-selected", "true");
+    cy.location("search").should("eq", "?tab=find");
+    // The search typed before switching is still there.
+    cy.get("#cashier-reference").should("have.value", "RIO-ABC");
+
+    cy.focused().trigger("keydown", { key: "Home" });
+    cy.focused().should("have.id", "cashier-tab-sell");
+    cy.reload();
+    cy.contains('[role="tab"]', "Sell tickets").should("have.attr", "aria-selected", "true");
+    cy.get("#cashier-panel-sell").should("be.visible");
   });
 
   it("keeps admins and guests out of the cashier view", () => {
