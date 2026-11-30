@@ -8,6 +8,7 @@ import bookingsRouter, {
   meBookingsRouter,
 } from "./modules/bookings/bookings.routes.js";
 import adminRouter from "./modules/admin/admin.routes.js";
+import cashierRouter from "./modules/cashier/cashier.routes.js";
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use("/api/screenings", screeningsRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/me", meBookingsRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/cashier", cashierRouter);
 
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", time: new Date().toISOString() });
