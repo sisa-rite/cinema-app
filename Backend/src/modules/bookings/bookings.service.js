@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import pool from "../../db.js";
 import {
   countCustomerTickets,
+  countReservedTicketsForScreening,
   countTakenWheelchairSpaces,
   deleteTicketsForBookings,
   expireExpiredScreeningBookings,
@@ -30,6 +31,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 // BR-005: one online purchase has at most 10 tickets, seats and wheelchair spaces together.
 const MAX_TICKETS = 10;
+const MAX_RESERVED_TICKETS_PER_SCREENING = 6;
 
 export class BookingsServiceError extends Error {
   constructor(status, code, message, details) {
@@ -461,6 +463,7 @@ export async function reserveBooking(reference, userId) {
   try {
     await client.query("BEGIN");
     try {
+      await lockCustomer(client, userId);
       const booking = await lockBookingForReservation(client, reference);
       if (!booking || booking.user_id !== userId) {
         throw new BookingsServiceError(
@@ -512,6 +515,26 @@ export async function reserveBooking(reference, userId) {
           409,
           "RESERVATION_CLOSED",
           "Reservations close 2 hours before the screening. Pay now instead.",
+        );
+      }
+
+      const { alreadyReserved, requested } =
+        await countReservedTicketsForScreening(
+          client,
+          userId,
+          booking.screening_id,
+          booking.id,
+        );
+      if (alreadyReserved + requested > MAX_RESERVED_TICKETS_PER_SCREENING) {
+        throw new BookingsServiceError(
+          409,
+          "RESERVATION_LIMIT",
+          "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+          {
+            limit: MAX_RESERVED_TICKETS_PER_SCREENING,
+            alreadyReserved,
+            requested,
+          },
         );
       }
 

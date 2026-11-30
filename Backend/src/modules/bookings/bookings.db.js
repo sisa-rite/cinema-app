@@ -98,6 +98,32 @@ export async function countCustomerTickets(userId, client = pool) {
   return rows[0].tickets_counted;
 }
 
+export async function countReservedTicketsForScreening(
+  client,
+  userId,
+  screeningId,
+  bookingId,
+) {
+  const { rows } = await client.query(
+    `SELECT COUNT(ticket.id)::integer AS already_reserved,
+            (SELECT COUNT(*)::integer
+             FROM tickets
+             WHERE booking_id = $3) AS requested
+     FROM bookings AS booking
+     JOIN tickets AS ticket ON ticket.booking_id = booking.id
+     WHERE booking.user_id = $1
+       AND booking.screening_id = $2
+       AND booking.id <> $3
+       AND booking.status = 'reserved'
+       AND booking.payment_deadline > NOW()`,
+    [userId, screeningId, bookingId],
+  );
+  return {
+    alreadyReserved: rows[0].already_reserved,
+    requested: rows[0].requested,
+  };
+}
+
 export async function countTakenWheelchairSpaces(client, screeningId) {
   const { rows } = await client.query(
     `SELECT COUNT(*)::integer AS taken
