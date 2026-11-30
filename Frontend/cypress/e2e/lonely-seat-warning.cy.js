@@ -80,6 +80,7 @@ describe("Lonely seat warning", () => {
       cy.get(DIALOG)
         .should("be.visible")
         .and("contain", "Please don’t leave single empty seats")
+        .and("contain", "leave a single empty seat that is hard to sell:")
         .and("contain", seatText(seatAt(4)))
         .and("not.contain", seatText(seatAt(6)));
       cy.get(DIALOG).contains("button", "Change seats").should("be.focused").click();
@@ -151,6 +152,7 @@ describe("Lonely seat warning", () => {
       clickContinue();
       cy.get(DIALOG)
         .should("be.visible")
+        .and("contain", "leave single empty seats that are hard to sell:")
         .and("contain", seatText(seatAt(2)))
         .and("contain", seatText(seatAt(5)));
     });

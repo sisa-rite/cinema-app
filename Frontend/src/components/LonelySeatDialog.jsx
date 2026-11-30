@@ -51,8 +51,11 @@ function LonelySeatDialog({ openRequest, seats, onContinue }) {
         </h2>
         <div id={textId} className="space-y-2 text-white/85">
           <p>
-            The screening is filling up. Your selection would leave a single empty seat that is
-            hard to sell:{" "}
+            The screening is filling up. Your selection would leave{" "}
+            {seats.length === 1
+              ? "a single empty seat that is hard to sell"
+              : "single empty seats that are hard to sell"}
+            :{" "}
             <span className="font-semibold text-rio-gold-light">
               {seats.map((seat) => `Row ${seat.rowNumber} · Seat ${seat.seatNumber}`).join(", ")}
             </span>
