@@ -52,7 +52,7 @@ const router = createBrowserRouter([
       {
         path: "/cashier",
         element: (
-          <RequireRole roles={["cashier", "admin"]}>
+          <RequireRole roles={["cashier"]} redirectOtherRoles>
             <CashierPage />
           </RequireRole>
         ),
