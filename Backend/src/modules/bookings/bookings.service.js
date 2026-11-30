@@ -193,7 +193,7 @@ function toBookingTicketResponse(tickets) {
   };
 }
 
-function toBookingResponse(booking, seats, includePaidAt = false) {
+export function toBookingResponse(booking, seats, includePaidAt = false) {
   const response = {
     id: booking.id,
     reference: booking.reference,
