@@ -1,22 +1,18 @@
 // Reserve and pay later, cancel (FR-015, FR-016, FR-018). Runs against the real backend and
 // database; only two states that cannot be created from the browser are stubbed (see below).
-import { requiresAgeCheck } from "../../src/utils/ageRating.js";
 import { formatDayLabel, formatTime } from "../../src/utils/format.js";
 import { signUp, uniqueEmail } from "../support/customerAccount.js";
-import { continueAnywayIfLonely } from "../support/customerFlow.js";
+import { payHold } from "../support/customerFlow.js";
+import {
+  cancelWithToken,
+  customerToken,
+  findReservableScreening,
+  holdSeat,
+  reserveHold,
+} from "../support/reservationFlow.js";
 
-const MOVIE_LINKS = 'a[href^="/movies/"]';
-const AVAILABLE_SEATS = '[data-testid="seat-map"] button[aria-label$=", available"]';
 const HOUR = 60 * 60 * 1000;
-
-// In development React fetches twice and aborts the first request, so cy.wait() on an
-// alias can yield a request without a response. Call this once the UI shows the data.
-function lastResponse(alias) {
-  return cy.get(`${alias}.all`).then((interceptions) => {
-    const answered = interceptions.filter((interception) => interception.response);
-    return answered[answered.length - 1];
-  });
-}
+const OULU_PHONE = "+358 8 5542 3890";
 
 function deadlineFor(startsAt) {
   return new Date(Date.parse(startsAt) - 2 * HOUR).toISOString();
@@ -26,66 +22,10 @@ function formatDeadline(iso) {
   return `${formatDayLabel(iso)}, ${formatTime(iso)}`;
 }
 
-// The first Oulu screening that starts more than 3 hours from now, so the server still
-// accepts reservations (they close 2 hours before the start). Read from the movie response
-// the app loads anyway; its URL also gives the API origin for cleaning up.
-function findReservableScreening() {
-  cy.intercept("GET", "**/api/movies/*", (req) => {
-    // Without this the browser may revalidate and get an empty 304 instead of the movie.
-    delete req.headers["if-none-match"];
-  }).as("movie");
-  cy.visit("/movies?city=oulu");
-  cy.get(MOVIE_LINKS).first().click();
-  cy.get('a[href^="/screenings/"]').should("exist");
-  return lastResponse("@movie").then(({ request, response }) => {
-    const screening = response.body.screenings.find(
-      ({ startsAt }) => Date.parse(startsAt) > Date.now() + 3 * HOUR,
-    );
-    expect(screening, "an Oulu screening more than 3 hours away").to.exist;
-    return { id: screening.id, startsAt: screening.startsAt, apiOrigin: new URL(request.url).origin };
-  });
-}
-
-// Holds the first available seat (or the given one) through the UI; yields the real hold
-// and the seat's label, e.g. "Row 9, seat 91".
-function holdSeat(screeningId, { seat, guestEmail } = {}) {
-  cy.intercept("GET", "**/api/screenings/*/seats", (req) => {
-    delete req.headers["if-none-match"];
-  }).as("seats");
-  cy.intercept("POST", "**/api/bookings").as("hold");
-  cy.visit(`/screenings/${screeningId}`);
-
-  const seatButton = seat
-    ? cy.get(`[data-testid="seat-map"] button[aria-label="${seat}, available"]`)
-    : cy.get(AVAILABLE_SEATS).first();
-  return seatButton.invoke("attr", "aria-label").then((label) => {
-    const seatLabel = label.replace(/, available$/, "");
-    cy.get(`[aria-label="${label}"]`).click();
-    cy.contains("button", "Continue").click();
-    continueAnywayIfLonely();
-    // The real age rating (FR-010 has its own spec): confirm the ID-check warning if shown.
-    lastResponse("@seats").its("response.body.screening.movie.ageRating").then((ageRating) => {
-      if (requiresAgeCheck(ageRating)) cy.contains("button", "I understand, continue").click();
-    });
-    // A customer's e-mail field disappears once the account is loaded.
-    if (guestEmail) cy.get("#booking-email").type(guestEmail);
-    else cy.get("#booking-email").should("not.exist");
-    cy.contains("button", "Hold my seats").click();
-    cy.location("pathname").should("match", /^\/checkout\/RIO-/);
-    return cy.wait("@hold").then(({ response }) => ({ hold: response.body, seatLabel }));
-  });
-}
-
 function signUpAndReserve(name, screeningId) {
   signUp(name, uniqueEmail());
   cy.location("pathname").should("eq", "/my-bookings");
-  return holdSeat(screeningId).then((held) => {
-    cy.intercept("POST", "**/api/bookings/*/reserve").as("reserve");
-    cy.contains("button", "Reserve and pay later").click();
-    cy.wait("@reserve").its("response.statusCode").should("eq", 200);
-    cy.contains("h1", "Reservation confirmed");
-    return cy.wrap(held);
-  });
+  return holdSeat(screeningId).then((held) => reserveHold().then(() => held));
 }
 
 function bookingCard(reference) {
@@ -96,17 +36,9 @@ function authHeader(win) {
   return { Authorization: `Bearer ${win.localStorage.getItem("rio-token")}` };
 }
 
-// Test cleanup: a reservation keeps its seat until the deadline, days away, so reruns would
-// otherwise fill the hall. Uses the logged-in customer's token.
+// Test cleanup with the logged-in customer's token.
 function cancelLeftoverReservation(apiOrigin, reference) {
-  cy.window().then((win) =>
-    cy.request({
-      method: "POST",
-      url: `${apiOrigin}/api/bookings/${reference}/cancel`,
-      headers: authHeader(win),
-      body: {},
-    }),
-  );
+  customerToken().then((token) => cancelWithToken(apiOrigin, reference, token));
 }
 
 // Stays on purpose: a screening starting in less than 2 hours cannot be created from the
@@ -349,6 +281,56 @@ describe("Reservations", () => {
           )
           .click();
         cy.location("pathname").should("eq", "/login");
+      });
+    });
+  });
+  it("disables reserving more than 6 tickets and shows the theatre's phone number", () => {
+    findReservableScreening().then(({ id, apiOrigin }) => {
+      signUp("Group Customer", uniqueEmail());
+      cy.location("pathname").should("eq", "/my-bookings");
+
+      holdSeat(id, { count: 7 }).then(({ hold }) => {
+        cy.contains("button", "Reserve and pay later").should("be.disabled");
+        cy.get('[data-testid="reserve-hint"]')
+          .should(
+            "have.text",
+            `You can reserve at most 6 seats per screening. Pay now or call the cinema: ${OULU_PHONE}`,
+          )
+          .contains("a", OULU_PHONE)
+          .should("have.attr", "href", "tel:+358855423890");
+        cy.contains("label", "I understand that paid tickets cannot be refunded.").click();
+        cy.contains("button", /^Pay$/).should("be.enabled");
+
+        cancelLeftoverReservation(apiOrigin, hold.reference);
+      });
+    });
+  });
+
+  it("explains the limit when earlier reservations of the screening count too, and still pays", () => {
+    findReservableScreening().then(({ id, apiOrigin }) => {
+      signUp("Returning Customer", uniqueEmail());
+      cy.location("pathname").should("eq", "/my-bookings");
+
+      holdSeat(id, { count: 4 }).then(({ hold: first }) => {
+        reserveHold();
+        holdSeat(id, { count: 3 }).then(() => {
+          cy.intercept("POST", "**/api/bookings/*/reserve").as("limitedReserve");
+          cy.contains("button", "Reserve and pay later").should("be.enabled").click();
+          cy.wait("@limitedReserve").its("response.body.error").should("deep.include", {
+            code: "RESERVATION_LIMIT",
+            details: { limit: 6, alreadyReserved: 4, requested: 3 },
+          });
+
+          cy.get('[data-testid="reserve-error"]')
+            .should("have.attr", "role", "alert")
+            .and("contain", "You can reserve at most 6 seats per screening. Pay now or call the cinema.")
+            .and("contain", "You already have 4 reserved seats for this screening.")
+            .contains("a", OULU_PHONE)
+            .should("have.attr", "href", "tel:+358855423890");
+
+          payHold();
+          cancelLeftoverReservation(apiOrigin, first.reference);
+        });
       });
     });
   });
