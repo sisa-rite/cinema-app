@@ -1,6 +1,8 @@
 import { formatDayLabel, formatTime } from "./format.js";
 
 const RESERVATION_CUTOFF_MS = 2 * 60 * 60 * 1000;
+// BR-011: reserved tickets (seats and wheelchair spaces) per customer and screening.
+export const RESERVATION_LIMIT = 6;
 
 const NOT_CANCELLABLE_MESSAGES = {
   paid: "This booking is already paid and cannot be cancelled.",
@@ -19,6 +21,11 @@ export function isReservationClosed(startsAt, now = Date.now()) {
 // "Sat 28 Nov, 16:00" (or "Today, 16:00") in Helsinki time.
 export function formatDeadline(iso) {
   return `${formatDayLabel(iso)}, ${formatTime(iso)}`;
+}
+
+// "+358 8 5542 3890" → "tel:+358855423890"
+export function phoneHref(phone) {
+  return `tel:${phone.replace(/\s/g, "")}`;
 }
 
 export function cancelErrorMessage(error) {

@@ -8,6 +8,7 @@ import CancelReservationDialog from "../components/CancelReservationDialog.jsx";
 import Poster from "../components/Poster.jsx";
 import SeatChips from "../components/SeatChips.jsx";
 import StateMessage from "../components/StateMessage.jsx";
+import { findTheatre } from "../config/theatres.js";
 import { loadBookingEmail, saveBookingEmail } from "../utils/bookingStorage.js";
 import { formatDateTime, formatDayLabel, formatPrice, formatTime } from "../utils/format.js";
 import { withRedirect } from "../utils/redirect.js";
@@ -15,6 +16,8 @@ import {
   cancelErrorMessage,
   formatDeadline,
   isReservationClosed,
+  phoneHref,
+  RESERVATION_LIMIT,
   reservationDeadline,
 } from "../utils/reservations.js";
 
@@ -325,18 +328,32 @@ function OrDivider() {
   );
 }
 
-function ReserveOption({ reference, startsAt, now, onReserved, onError }) {
+// The theatre's phone number, for customers who need more than the reservation limit.
+function CallTheatre({ theatre, children }) {
+  if (!theatre) return <>{children}.</>;
+  return (
+    <>
+      {children}:{" "}
+      <a href={phoneHref(theatre.phone)} className={`whitespace-nowrap ${TEXT_LINK_CLASSES}`}>
+        {theatre.phone}
+      </a>
+    </>
+  );
+}
+
+function ReserveOption({ reference, startsAt, ticketCount, theatre, now, onReserved, onError }) {
   const [reserving, setReserving] = useState(false);
-  const [reserveError, setReserveError] = useState("");
+  const [reserveError, setReserveError] = useState(null);
   const reservingRef = useRef(false);
   const hintId = useId();
   const closed = isReservationClosed(startsAt, now);
+  const overLimit = ticketCount > RESERVATION_LIMIT;
 
   async function reserve() {
     if (reservingRef.current) return;
     reservingRef.current = true;
     setReserving(true);
-    setReserveError("");
+    setReserveError(null);
 
     try {
       onReserved(await reserveBooking(reference));
@@ -346,11 +363,31 @@ function ReserveOption({ reference, startsAt, now, onReserved, onError }) {
       if (error instanceof ApiError && PAGE_LEVEL_ERRORS.includes(error.code)) {
         onError(error);
       } else if (error.code === "RESERVATION_CLOSED") {
-        setReserveError(error.message);
+        setReserveError({ message: error.message });
+      } else if (error.code === "RESERVATION_LIMIT") {
+        // Earlier reservations of the same screening count too; the hold can still be paid.
+        setReserveError({
+          message: error.message,
+          alreadyReserved: error.details?.alreadyReserved ?? 0,
+          showPhone: true,
+        });
       } else {
-        setReserveError("Reserving failed. Please try again.");
+        setReserveError({ message: "Reserving failed. Please try again." });
       }
     }
+  }
+
+  function hint() {
+    if (closed) return "Reservations close 2 hours before the screening.";
+    if (overLimit) {
+      return (
+        <CallTheatre theatre={theatre}>
+          You can reserve at most {RESERVATION_LIMIT} seats per screening. Pay now or call the
+          cinema
+        </CallTheatre>
+      );
+    }
+    return `Pay at the latest 2 hours before the screening (by ${formatDeadline(reservationDeadline(startsAt))}).`;
   }
 
   return (
@@ -358,20 +395,28 @@ function ReserveOption({ reference, startsAt, now, onReserved, onError }) {
       <button
         type="button"
         onClick={reserve}
-        disabled={closed || reserving}
+        disabled={closed || overLimit || reserving}
         aria-describedby={hintId}
         className={`w-full ${OUTLINE_BUTTON_CLASSES}`}
       >
         {reserving ? "Reserving…" : "Reserve and pay later"}
       </button>
       <p id={hintId} data-testid="reserve-hint" className="text-sm text-white/75">
-        {closed
-          ? "Reservations close 2 hours before the screening."
-          : `Pay at the latest 2 hours before the screening (by ${formatDeadline(reservationDeadline(startsAt))}).`}
+        {hint()}
       </p>
       {reserveError && (
-        <p role="alert" className="text-sm text-red-300">
-          {reserveError}
+        <p role="alert" data-testid="reserve-error" className="text-sm text-red-300">
+          {reserveError.message}
+          {reserveError.alreadyReserved > 0 &&
+            ` You already have ${reserveError.alreadyReserved} reserved ${
+              reserveError.alreadyReserved === 1 ? "seat" : "seats"
+            } for this screening.`}
+          {reserveError.showPhone && theatre && (
+            <>
+              {" "}
+              <CallTheatre theatre={theatre}>Call {theatre.name}</CallTheatre>
+            </>
+          )}
         </p>
       )}
     </div>
@@ -455,6 +500,8 @@ function HeldBooking({ booking, screening, email, onPaid, onReserved, onBookingE
                 <ReserveOption
                   reference={booking.reference}
                   startsAt={screening.startsAt}
+                  ticketCount={booking.seats.length + booking.wheelchairSpaces}
+                  theatre={findTheatre(screening.theatre.city)}
                   now={now}
                   onReserved={onReserved}
                   onError={onBookingError}
