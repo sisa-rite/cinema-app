@@ -16,7 +16,7 @@ function initialSessions() {
 }
 
 function wrongRoleError(area) {
-  return Object.assign(new Error(`This is not a ${area} account.`), { code: "WRONG_ROLE" });
+  return Object.assign(new Error(AREAS[area].wrongRoleMessage), { code: "WRONG_ROLE" });
 }
 
 // Three independent sessions (customer, cashier, admin): logging in or out of one area never

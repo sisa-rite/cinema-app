@@ -2,14 +2,27 @@ import { safeRedirect } from "../utils/redirect.js";
 
 // Each area has its own session, login page and token; the server still checks the role.
 export const AREAS = {
-  customer: { role: "customer", loginPath: "/login", logoutPath: "/", homePath: "/my-bookings" },
+  customer: {
+    role: "customer",
+    loginPath: "/login",
+    logoutPath: "/",
+    homePath: "/my-bookings",
+    wrongRoleMessage: "This is not a customer account.",
+  },
   cashier: {
     role: "cashier",
     loginPath: "/cashier/login",
     logoutPath: "/cashier/login",
     homePath: "/cashier",
+    wrongRoleMessage: "This is not a cashier account.",
   },
-  admin: { role: "admin", loginPath: "/admin/login", logoutPath: "/admin/login", homePath: "/admin" },
+  admin: {
+    role: "admin",
+    loginPath: "/admin/login",
+    logoutPath: "/admin/login",
+    homePath: "/admin",
+    wrongRoleMessage: "This is not an admin account.",
+  },
 };
 
 export const AREA_NAMES = Object.keys(AREAS);
