@@ -6,7 +6,7 @@ import StateMessage from "./StateMessage.jsx";
 import TextField from "./TextField.jsx";
 
 const GOLD_BUTTON_CLASSES =
-  "rounded-full bg-rio-gold px-8 py-3 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-full bg-rio-gold px-8 py-2 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light disabled:cursor-not-allowed disabled:opacity-50";
 const SEARCH_MODES = [
   { id: "reference", label: "Booking reference" },
   { id: "email", label: "Customer e-mail" },
