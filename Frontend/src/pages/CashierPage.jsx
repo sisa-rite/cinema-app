@@ -57,7 +57,7 @@ function CashierPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <StaffHeader homePath="/cashier" title="Rio Theatres — Cashier" />
+      <StaffHeader area="cashier" homePath="/cashier" title="Rio Theatres — Cashier" />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
         <h1 className="sr-only">Cashier</h1>
         <div

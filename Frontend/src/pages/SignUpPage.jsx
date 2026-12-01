@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { areaRedirect } from "../auth/areas.js";
 import { useAuth } from "../auth/useAuth.js";
 import TextField from "../components/TextField.jsx";
-import { customerLoginTarget, withRedirect } from "../utils/redirect.js";
+import { withRedirect } from "../utils/redirect.js";
 
 const PAGE_TITLE = "Sign up — Rio Theatres";
 const DEFAULT_TITLE = "Rio Theatres";
@@ -12,7 +13,7 @@ const TEXT_LINK_CLASSES =
   "rounded-sm font-semibold text-rio-gold underline-offset-4 hover:underline";
 
 function SignUpPage() {
-  const { user, status, register } = useAuth();
+  const { status, register } = useAuth("customer");
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get("redirect");
   const loginPath = withRedirect("/login", redirect);
@@ -33,7 +34,7 @@ function SignUpPage() {
   }, []);
 
   if (status === "authenticated") {
-    return <Navigate to={customerLoginTarget(user, redirect)} replace />;
+    return <Navigate to={areaRedirect("customer", redirect)} replace />;
   }
 
   async function handleSubmit(event) {

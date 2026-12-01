@@ -1,4 +1,7 @@
-import { apiGet } from "./client.js";
+import { apiFor } from "./client.js";
+
+// Public; a customer token is sent if present, as for every customer-area request.
+const { apiGet } = apiFor("customer");
 
 export function getMovies(city, { signal } = {}) {
   return apiGet(`/api/movies?city=${encodeURIComponent(city)}`, { signal });

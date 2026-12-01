@@ -1,4 +1,6 @@
-import { apiGet, apiPost } from "./client.js";
+import { apiFor } from "./client.js";
+
+const { apiGet, apiPost } = apiFor("cashier");
 
 // Exactly one of reference and email; the server searches only the cashier's own theatre.
 export function findCashierBookings({ reference, email }, { signal } = {}) {

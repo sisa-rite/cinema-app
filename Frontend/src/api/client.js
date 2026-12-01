@@ -14,13 +14,15 @@ export class ApiError extends Error {
 
 let unauthorizedHandler = null;
 
-// Called when the server rejects a stored token (expired, or the user was deactivated).
+// Called with the area when the server rejects its stored token (expired, or the user was
+// deactivated).
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
-async function request(path, { headers, ...options } = {}) {
-  const token = loadToken();
+// area: whose token is sent ("customer", "cashier", "admin"), or null for none.
+async function request(path, area, { headers, ...options } = {}) {
+  const token = area ? loadToken(area) : null;
   let response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -40,7 +42,7 @@ async function request(path, { headers, ...options } = {}) {
       body?.error?.message ?? "The server returned an unexpected response.",
       body?.error?.details ?? null,
     );
-    if (token && error.status === 401 && error.code === "UNAUTHORIZED") unauthorizedHandler?.();
+    if (token && error.status === 401 && error.code === "UNAUTHORIZED") unauthorizedHandler?.(area);
     throw error;
   }
 
@@ -57,18 +59,21 @@ function jsonRequest(method, body, signal) {
   };
 }
 
-export function apiGet(path, { signal } = {}) {
-  return request(path, { signal });
-}
-
-export function apiPost(path, body, { signal } = {}) {
-  return request(path, jsonRequest("POST", body, signal));
-}
-
-export function apiPatch(path, body, { signal } = {}) {
-  return request(path, jsonRequest("PATCH", body, signal));
-}
-
-export function apiDelete(path, { signal } = {}) {
-  return request(path, { method: "DELETE", signal });
+// Each API module declares its area once: const { apiGet } = apiFor("admin");
+// Every request then sends the token of exactly that area.
+export function apiFor(area) {
+  return {
+    apiGet(path, { signal } = {}) {
+      return request(path, area, { signal });
+    },
+    apiPost(path, body, { signal } = {}) {
+      return request(path, area, jsonRequest("POST", body, signal));
+    },
+    apiPatch(path, body, { signal } = {}) {
+      return request(path, area, jsonRequest("PATCH", body, signal));
+    },
+    apiDelete(path, { signal } = {}) {
+      return request(path, area, { method: "DELETE", signal });
+    },
+  };
 }

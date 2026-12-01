@@ -424,7 +424,7 @@ function ReserveOption({ reference, startsAt, ticketCount, theatre, now, onReser
 }
 
 function HeldBooking({ booking, screening, email, onPaid, onReserved, onBookingError }) {
-  const { user, status } = useAuth();
+  const { user, status } = useAuth("customer");
   const [now, setNow] = useState(Date.now);
   const [startNow] = useState(now);
   const expiresAt = Date.parse(booking.holdExpiresAt);
@@ -433,7 +433,7 @@ function HeldBooking({ booking, screening, email, onPaid, onReserved, onBookingE
     booking.status === "held" ? Math.max(0, Math.ceil((expiresAt - startNow) / 1000)) : 0;
   const expired = booking.status === "expired" || remainingSeconds === 0;
   const warning = remainingSeconds <= WARNING_SECONDS;
-  const isCustomer = user?.role === "customer";
+  const isCustomer = Boolean(user);
 
   useEffect(() => {
     if (expired) return undefined;
@@ -656,9 +656,9 @@ function Checkout({ reference }) {
     email: loadBookingEmail(reference),
     manual: false,
   }));
-  const { user, status } = useAuth();
+  const { user, status } = useAuth("customer");
   // A customer's own booking opens without asking, e.g. from "My bookings" in a new tab.
-  const accountEmail = user?.role === "customer" ? user.email : null;
+  const accountEmail = user?.email ?? null;
   const email = lookup.email ?? (lookup.manual ? null : accountEmail);
   const usesAccountEmail = lookup.email === null && email !== null;
   const waitingForAccount = email === null && !lookup.manual && status === "loading";

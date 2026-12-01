@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router-dom";
 import AuthProvider from "./auth/AuthProvider.jsx";
-import RequireRole from "./auth/RequireRole.jsx";
+import RequireArea from "./auth/RequireArea.jsx";
 import Layout from "./components/Layout.jsx";
 import AdminLayout from "./components/AdminLayout.jsx";
 import HomePage from "./pages/HomePage.jsx";
@@ -40,29 +40,30 @@ const router = createBrowserRouter([
           {
             path: "/my-bookings",
             element: (
-              <RequireRole roles={["customer"]} loginPath="/login">
+              <RequireArea area="customer">
                 <MyBookingsPage />
-              </RequireRole>
+              </RequireArea>
             ),
           },
-          { path: "/staff/login", element: <StaffLoginPage /> },
+          { path: "/cashier/login", element: <StaffLoginPage area="cashier" title="Cashier login" /> },
+          { path: "/admin/login", element: <StaffLoginPage area="admin" title="Admin login" /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },
       {
         path: "/cashier",
         element: (
-          <RequireRole roles={["cashier"]} redirectOtherRoles>
+          <RequireArea area="cashier">
             <CashierPage />
-          </RequireRole>
+          </RequireArea>
         ),
       },
       {
         path: "/admin",
         element: (
-          <RequireRole roles={["admin"]}>
+          <RequireArea area="admin">
             <AdminLayout />
-          </RequireRole>
+          </RequireArea>
         ),
         children: [
           { index: true, element: <Navigate to="screenings" replace /> },

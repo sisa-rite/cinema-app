@@ -63,9 +63,9 @@ function SelectionSummary({
   alert = null,
 }) {
   const [step, setStep] = useState("seats");
-  const { user } = useAuth();
+  const { user } = useAuth("customer");
   // The server books a customer under the account e-mail, so customers skip the e-mail field.
-  const accountEmail = user?.role === "customer" ? user.email : null;
+  const accountEmail = user?.email ?? null;
   const [email, setEmail] = useState("");
   // A counter, not a boolean: the dialog closes natively and its close event arrives
   // asynchronously, so a mirrored "open" state could still be true when Continue is clicked again.
