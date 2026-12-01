@@ -63,8 +63,8 @@ function jsonRequest(method, body, signal) {
 // Every request then sends the token of exactly that area.
 export function apiFor(area) {
   return {
-    apiGet(path, { signal } = {}) {
-      return request(path, area, { signal });
+    apiGet(path, { signal, cache } = {}) {
+      return request(path, area, { signal, cache });
     },
     apiPost(path, body, { signal } = {}) {
       return request(path, area, jsonRequest("POST", body, signal));
