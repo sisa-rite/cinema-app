@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { requireRole } from "../../middleware/auth.js";
 import {
+  listCashierScreenings,
   markCashierBookingPaid,
   searchCashierBookings,
+  sellCashierBooking,
 } from "./cashier.service.js";
 
 const router = Router();
@@ -30,6 +32,16 @@ router.get("/bookings", async (req, res) => {
 router.post("/bookings/:reference/mark-paid", async (req, res) => {
   const booking = await markCashierBookingPaid(req.params.reference, req.user);
   res.status(200).json(booking);
+});
+
+router.get("/screenings", async (req, res) => {
+  const result = await listCashierScreenings(req.query, req.user.theatreId);
+  res.status(200).json(result);
+});
+
+router.post("/sales", async (req, res) => {
+  const booking = await sellCashierBooking(req.body, req.user);
+  res.status(201).json(booking);
 });
 
 export default router;

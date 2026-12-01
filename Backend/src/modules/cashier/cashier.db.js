@@ -1,5 +1,32 @@
 import pool from "../../db.js";
 
+export async function findCashierScreenings({ theatreId, date }) {
+  const { rows } = await pool.query(
+    `SELECT screening.id, screening.starts_at, theatre.name AS theatre_name,
+            hall.name AS hall_name, screening.base_price,
+            screening.is_premiere, movie.id AS movie_id,
+            movie.title AS movie_title, movie.age_rating,
+            hall.id AS hall_id
+     FROM screenings AS screening
+     JOIN movies AS movie ON movie.id = screening.movie_id
+     JOIN halls AS hall ON hall.id = screening.hall_id
+     JOIN theatres AS theatre ON theatre.id = hall.theatre_id
+     WHERE hall.theatre_id = $1
+       AND screening.published = true
+       AND movie.published = true
+       AND screening.starts_at > now()
+       AND screening.starts_at >= (
+         $2::date::timestamp AT TIME ZONE 'Europe/Helsinki'
+       )
+       AND screening.starts_at < (
+         ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Helsinki'
+       )
+     ORDER BY screening.starts_at`,
+    [theatreId, date],
+  );
+  return rows;
+}
+
 export async function findCashierBookings({ theatreId, reference, email }) {
   const { rows } = await pool.query(
     `WITH matching AS (
