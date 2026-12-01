@@ -29,7 +29,7 @@ import {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-// BR-005: one online purchase has at most 10 tickets, seats and wheelchair spaces together.
+// BR-005: one booking has at most 10 tickets, seats and wheelchair spaces together.
 const MAX_TICKETS = 10;
 const MAX_RESERVED_TICKETS_PER_SCREENING = 6;
 
@@ -53,7 +53,7 @@ function validationError(fields) {
   );
 }
 
-function validateBookingBody(body, isCustomer) {
+function validateBookingBody(body, { isCustomer, cashierSale = false }) {
   if (!body || typeof body !== "object" || Array.isArray(body)) body = {};
 
   const fields = {};
@@ -89,13 +89,29 @@ function validateBookingBody(body, isCustomer) {
   ) {
     fields.childTickets = "Child tickets must be a whole number up to the number of seats";
   }
-  if (!isCustomer) {
+  let email = null;
+  if (cashierSale) {
+    const emailProvided =
+      body.email !== undefined && body.email !== null && body.email !== "";
+    if (
+      emailProvided &&
+      (typeof body.email !== "string" ||
+        body.email.length > 254 ||
+        !EMAIL_PATTERN.test(body.email))
+    ) {
+      fields.email = "Invalid e-mail address";
+    } else if (emailProvided) {
+      email = body.email.toLowerCase();
+    }
+  } else if (!isCustomer) {
     if (
       typeof body.email !== "string" ||
       body.email.length > 254 ||
       !EMAIL_PATTERN.test(body.email)
     ) {
       fields.email = "Invalid e-mail address";
+    } else {
+      email = body.email.toLowerCase();
     }
   }
   if (Object.keys(fields).length > 0) throw validationError(fields);
@@ -105,7 +121,7 @@ function validateBookingBody(body, isCustomer) {
     seatIds: body.seatIds,
     childTickets,
     wheelchairSpaces,
-    email: isCustomer ? null : body.email.toLowerCase(),
+    email,
   };
 }
 
@@ -145,6 +161,7 @@ async function insertBookingWithReference(
   userId,
   email,
   totalPrice,
+  cashierId,
 ) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     // Keep a reference collision from aborting the surrounding transaction.
@@ -157,6 +174,7 @@ async function insertBookingWithReference(
         email,
         totalPrice,
         generateReference(),
+        cashierId,
       );
       await client.query("RELEASE SAVEPOINT booking_reference");
       return booking;
@@ -244,26 +262,16 @@ function buildTickets(seatIds, seats, childTickets, wheelchairSpaces, prices) {
   return [...seatTickets, ...wheelchairTickets];
 }
 
-export async function createBooking(body, user) {
-  const userId = user?.role === "customer" ? user.id : null;
-  const { screeningId, seatIds, childTickets, wheelchairSpaces, email } =
-    validateBookingBody(body, userId !== null);
-  const screening = await findPublishedScreening(screeningId);
-  if (!screening) {
-    throw new BookingsServiceError(
-      404,
-      "SCREENING_NOT_FOUND",
-      "The requested screening was not found.",
-    );
-  }
-  if (screening.sales_closed) {
-    throw new BookingsServiceError(
-      409,
-      "SALES_CLOSED",
-      "Sales for this screening have closed.",
-    );
-  }
-
+async function createBookingRecord({
+  screening,
+  screeningId,
+  seatIds,
+  childTickets,
+  wheelchairSpaces,
+  email,
+  userId,
+  cashierId = null,
+}) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -322,6 +330,7 @@ export async function createBooking(body, user) {
         userId,
         email,
         totalPrice(tickets.map((ticket) => ticket.price)),
+        cashierId,
       );
       try {
         await insertTickets(client, booking.id, screeningId, tickets);
@@ -330,9 +339,17 @@ export async function createBooking(body, user) {
         throw error;
       }
 
+      if (cashierId !== null) {
+        await client.query(
+          `INSERT INTO payments (booking_id, method, amount, paid_at, cashier_id)
+           VALUES ($1, 'cashier', $2, now(), $3)`,
+          [booking.id, booking.total_price, cashierId],
+        );
+      }
+
       const rows = await findBookingResponseById(client, booking.id);
       await client.query("COMMIT");
-      return toBookingResponse(rows[0], rows);
+      return toBookingResponse(rows[0], rows, cashierId !== null);
     } catch (error) {
       await client.query("ROLLBACK");
       if (error instanceof TicketInsertConflict) {
@@ -358,6 +375,49 @@ export async function createBooking(body, user) {
   } finally {
     client.release();
   }
+}
+
+async function findScreeningForBooking(screeningId, theatreId = null) {
+  const screening = await findPublishedScreening(screeningId, theatreId);
+  if (!screening) {
+    throw new BookingsServiceError(
+      404,
+      "SCREENING_NOT_FOUND",
+      "The requested screening was not found.",
+    );
+  }
+  if (screening.sales_closed) {
+    throw new BookingsServiceError(
+      409,
+      "SALES_CLOSED",
+      "Sales for this screening have closed.",
+    );
+  }
+  return screening;
+}
+
+export async function createBooking(body, user) {
+  const userId = user?.role === "customer" ? user.id : null;
+  const booking = validateBookingBody(body, { isCustomer: userId !== null });
+  const screening = await findScreeningForBooking(booking.screeningId);
+  return createBookingRecord({ ...booking, screening, userId });
+}
+
+export async function createCashierSale(body, user) {
+  const booking = validateBookingBody(body, {
+    isCustomer: false,
+    cashierSale: true,
+  });
+  const screening = await findScreeningForBooking(
+    booking.screeningId,
+    user.theatreId,
+  );
+  return createBookingRecord({
+    ...booking,
+    screening,
+    userId: null,
+    cashierId: user.id,
+  });
 }
 
 function customerId(user) {

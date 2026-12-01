@@ -1,8 +1,13 @@
 import pool from "../../db.js";
 import { findBookingResponseById } from "../bookings/bookings.db.js";
-import { toBookingResponse } from "../bookings/bookings.service.js";
+import {
+  createCashierSale,
+  toBookingResponse,
+} from "../bookings/bookings.service.js";
+import { ticketPrices } from "../bookings/pricing.js";
 import {
   findCashierBookings,
+  findCashierScreenings,
   lockCashierBookingForPayment,
 } from "./cashier.db.js";
 
@@ -24,6 +29,63 @@ function validationError(fields) {
     "Request validation failed.",
     { fields },
   );
+}
+
+function parseDate(value) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    Number(value.slice(0, 4)) < 1
+  ) {
+    return null;
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+    ? value
+    : null;
+}
+
+function helsinkiToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Helsinki",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(
+    parts.map(({ type, value }) => [type, value]),
+  );
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+export async function listCashierScreenings(query, theatreId) {
+  let date = helsinkiToday();
+  if (query.date !== undefined) {
+    date = parseDate(query.date);
+    if (!date) {
+      throw validationError({ date: "Date must be in YYYY-MM-DD format" });
+    }
+  }
+
+  const rows = await findCashierScreenings({ theatreId, date });
+  return {
+    screenings: rows.map((row) => ({
+      id: row.id,
+      startsAt: new Date(row.starts_at).toISOString(),
+      theatreName: row.theatre_name,
+      hallName: row.hall_name,
+      basePrice: Number(row.base_price),
+      isPremiere: row.is_premiere,
+      prices: ticketPrices(row.base_price, row.is_premiere),
+      movie: {
+        id: row.movie_id,
+        title: row.movie_title,
+        ageRating: row.age_rating,
+      },
+      hall: { id: row.hall_id, name: row.hall_name },
+    })),
+  };
 }
 
 function validateBookingSearch(query) {
@@ -48,6 +110,10 @@ function validateBookingSearch(query) {
     throw validationError({ email: "Invalid e-mail address" });
   }
   return { email: query.email };
+}
+
+export async function sellCashierBooking(body, user) {
+  return createCashierSale(body, user);
 }
 
 export async function searchCashierBookings(query, theatreId) {
