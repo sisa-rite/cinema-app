@@ -84,7 +84,7 @@ function visitSeats(screeningId, token = null) {
   }).as("seats");
   cy.visit(`/screenings/${screeningId}`, {
     onBeforeLoad(win) {
-      if (token) win.localStorage.setItem("rio-token", token);
+      if (token) win.localStorage.setItem("rio-token-customer", token);
     },
   });
 }

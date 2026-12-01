@@ -79,7 +79,7 @@ export function holdAsGuest(screeningId, email, seatCount = 1) {
   cy.intercept("POST", "**/api/bookings").as("hold");
   cy.visit(`/screenings/${screeningId}`, {
     onBeforeLoad(win) {
-      win.localStorage.removeItem("rio-token");
+      win.localStorage.removeItem("rio-token-customer");
     },
   });
 

@@ -9,7 +9,7 @@ const NAV_ITEMS = [
 function AdminLayout() {
   return (
     <div className="flex min-h-dvh flex-col">
-      <StaffHeader homePath="/admin" title="Rio Theatres — Admin">
+      <StaffHeader area="admin" homePath="/admin" title="Rio Theatres — Admin">
         <nav aria-label="Admin">
           <ul className="flex gap-2">
             {NAV_ITEMS.map(({ to, label }) => (

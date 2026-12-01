@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { areaRedirect } from "../auth/areas.js";
 import { useAuth } from "../auth/useAuth.js";
 import TextField from "../components/TextField.jsx";
-import { customerLoginTarget, withRedirect } from "../utils/redirect.js";
+import { withRedirect } from "../utils/redirect.js";
 
 const PAGE_TITLE = "Log in — Rio Theatres";
 const DEFAULT_TITLE = "Rio Theatres";
@@ -15,7 +16,7 @@ const ERROR_MESSAGES = {
 };
 
 function LoginPage() {
-  const { user, status, login } = useAuth();
+  const { status, login } = useAuth("customer");
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get("redirect");
   const [email, setEmail] = useState("");
@@ -24,6 +25,7 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [alert, setAlert] = useState(null);
+  const [wrongRole, setWrongRole] = useState(null);
 
   useEffect(() => {
     document.title = PAGE_TITLE;
@@ -33,7 +35,7 @@ function LoginPage() {
   }, []);
 
   if (status === "authenticated") {
-    return <Navigate to={customerLoginTarget(user, redirect)} replace />;
+    return <Navigate to={areaRedirect("customer", redirect)} replace />;
   }
 
   async function handleSubmit(event) {
@@ -42,11 +44,13 @@ function LoginPage() {
     setSubmitting(true);
     setFieldErrors({});
     setAlert(null);
+    setWrongRole(null);
     try {
       await login({ email: email.trim(), password });
     } catch (error) {
       const fields = error.code === "VALIDATION_ERROR" ? error.details?.fields : null;
       if (fields) setFieldErrors(fields);
+      else if (error.code === "WRONG_ROLE") setWrongRole(error.message);
       else setAlert(ERROR_MESSAGES[error.code] ?? error.message);
       setSubmitting(false);
     }
@@ -103,6 +107,12 @@ function LoginPage() {
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
+      {/* An account of another area: the token was not stored. */}
+      {wrongRole && (
+        <p role="alert" data-testid="wrong-role" className="mt-4 text-sm text-red-300">
+          {wrongRole}
+        </p>
+      )}
     </div>
   );
 }
