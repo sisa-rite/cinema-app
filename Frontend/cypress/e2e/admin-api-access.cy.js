@@ -125,17 +125,17 @@ describe("Admin API access", () => {
     });
   });
 
-  it("sends a visitor with a fake token from the admin pages to the staff login", () => {
+  it("sends a visitor with a fake token from the admin pages to the admin login", () => {
     cy.visit("/admin/movies", {
       onBeforeLoad(win) {
-        win.localStorage.setItem("rio-token", "not-a-real-token");
+        win.localStorage.setItem("rio-token-admin", "not-a-real-token");
       },
     });
 
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/admin/login");
     cy.location("search").should("eq", `?redirect=${encodeURIComponent("/admin/movies")}`);
-    cy.contains("h1", "Staff login");
+    cy.contains("h1", "Admin login");
     cy.get('nav[aria-label="Admin"]').should("not.exist");
-    cy.window().its("localStorage").invoke("getItem", "rio-token").should("be.null");
+    cy.window().its("localStorage").invoke("getItem", "rio-token-admin").should("be.null");
   });
 });

@@ -33,7 +33,7 @@ function bookingCard(reference) {
 }
 
 function authHeader(win) {
-  return { Authorization: `Bearer ${win.localStorage.getItem("rio-token")}` };
+  return { Authorization: `Bearer ${win.localStorage.getItem("rio-token-customer")}` };
 }
 
 // Test cleanup with the logged-in customer's token.

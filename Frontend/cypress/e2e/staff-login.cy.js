@@ -2,12 +2,13 @@
 import { logIn } from "../support/staffLogin.js";
 
 describe("Staff login", () => {
-  it("sends a logged-out visitor to the login page and back after login", () => {
+  it("sends a logged-out visitor to the admin login and back after login", () => {
     cy.visit("/admin/screenings");
 
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/admin/login");
     cy.location("search").should("eq", `?redirect=${encodeURIComponent("/admin/screenings")}`);
-    cy.contains("h1", "Staff login");
+    cy.contains("h1", "Admin login");
+    cy.title().should("eq", "Admin login — Rio Theatres");
 
     logIn("admin@rio.test");
 
@@ -20,50 +21,68 @@ describe("Staff login", () => {
   });
 
   it("shows an error for a wrong password", () => {
-    cy.visit("/staff/login");
+    cy.visit("/admin/login");
     logIn("admin@rio.test", "wrong-password");
 
     cy.get('[role="alert"]').should("have.text", "Wrong e-mail or password.");
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/admin/login");
   });
 
-  it("lands a cashier on the cashier page and keeps them out of admin", () => {
-    cy.visit("/staff/login");
+  it("shows only the logo in the header of the login pages", () => {
+    cy.visit("/cashier/login");
+    cy.get("header a")
+      .should("have.length", 1)
+      .and("have.attr", "href", "/cashier/login")
+      .find("img")
+      .should("have.attr", "alt", "Rio Theatres — Cashier login");
+    cy.get('nav[aria-label="Choose cinema"]').should("not.exist");
+    cy.contains("a", "Log in").should("not.exist");
+  });
+
+  it("lands a cashier on the cashier page; the cashier session does not open admin", () => {
+    cy.visit("/cashier/login");
     logIn("cashier.oulu@rio.test");
 
     cy.location("pathname").should("eq", "/cashier");
     cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
     cy.contains("header a", "Rio Theatres — Cashier").should("have.attr", "href", "/cashier");
+    cy.contains("header", "Oulu Cashier");
     cy.get('nav[aria-label="Choose cinema"]').should("not.exist");
 
     cy.visit("/admin");
-    cy.contains("h1", "You don't have access to this page");
+    cy.location("pathname").should("eq", "/admin/login");
     cy.get('nav[aria-label="Admin"]').should("not.exist");
   });
 
-  it("sends a cashier back to the staff login after logout", () => {
-    cy.visit("/staff/login");
+  it("follows ?redirect= only within the same area", () => {
+    cy.visit(`/cashier/login?redirect=${encodeURIComponent("/admin/movies")}`);
+    logIn("cashier.oulu@rio.test");
+    cy.location("pathname").should("eq", "/cashier");
+  });
+
+  it("sends a cashier back to the cashier login after logout", () => {
+    cy.visit("/cashier/login");
     logIn("cashier.oulu@rio.test");
     cy.location("pathname").should("eq", "/cashier");
 
     cy.contains("button", "Log out").click();
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/cashier/login");
     cy.location("search").should("eq", "");
-    cy.contains("h1", "Staff login");
+    cy.contains("h1", "Cashier login");
   });
 
   it("logs out and protects admin again", () => {
-    cy.visit("/staff/login");
+    cy.visit("/admin/login");
     logIn("admin@rio.test");
     cy.location("pathname").should("eq", "/admin/screenings");
 
     cy.contains("button", "Log out").click();
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/admin/login");
     cy.location("search").should("eq", "");
-    cy.contains("h1", "Staff login");
+    cy.contains("h1", "Admin login");
 
     cy.visit("/admin");
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/admin/login");
     cy.location("search").should("eq", `?redirect=${encodeURIComponent("/admin")}`);
   });
 });

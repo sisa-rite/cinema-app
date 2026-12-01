@@ -87,7 +87,7 @@ export function reserveHold() {
 
 // Yields the logged-in customer's token, so their bookings can be cleaned up after they log out.
 export function customerToken() {
-  return cy.window().then((win) => win.localStorage.getItem("rio-token"));
+  return cy.window().then((win) => win.localStorage.getItem("rio-token-customer"));
 }
 
 // Test cleanup: a hold or reservation keeps its seats for hours or days, so reruns would

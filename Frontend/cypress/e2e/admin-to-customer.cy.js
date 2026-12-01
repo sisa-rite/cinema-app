@@ -40,7 +40,7 @@ function authHeader(token) {
   return { Authorization: `Bearer ${token}` };
 }
 
-// Logs in through the staff login page; keeps the API origin the app calls and the admin
+// Logs in through the admin login page; keeps the API origin the app calls and the admin
 // token as "@adminApi".
 function logInAsAdmin() {
   cy.intercept("GET", "**/api/admin/halls").as("halls");
@@ -50,7 +50,7 @@ function logInAsAdmin() {
   cy.wait("@halls").then(({ request }) => {
     cy.window()
       .its("localStorage")
-      .invoke("getItem", "rio-token")
+      .invoke("getItem", "rio-token-admin")
       .then((token) => cy.wrap({ origin: new URL(request.url).origin, token }).as("adminApi"));
   });
 }
@@ -65,7 +65,7 @@ function visitAsAdmin(path) {
   cy.get("@adminApi").then(({ token }) =>
     cy.visit(path, {
       onBeforeLoad(win) {
-        win.localStorage.setItem("rio-token", token);
+        win.localStorage.setItem("rio-token-admin", token);
       },
     }),
   );
@@ -74,7 +74,7 @@ function visitAsAdmin(path) {
 function visitAsCustomer(path) {
   cy.visit(path, {
     onBeforeLoad(win) {
-      win.localStorage.removeItem("rio-token");
+      win.localStorage.removeItem("rio-token-customer");
     },
   });
 }

@@ -1,7 +1,7 @@
 // Cashier view: find bookings and mark reservations as paid (FR-027, FR-028). Runs against
 // the real backend and database; one state that cannot be created from the browser is stubbed.
 import { formatPrice } from "../../src/utils/format.js";
-import { logIn as customerLogIn, signUp, uniqueEmail } from "../support/customerAccount.js";
+import { signUp, uniqueEmail } from "../support/customerAccount.js";
 import { payHold } from "../support/customerFlow.js";
 import {
   cancelWithToken,
@@ -10,7 +10,7 @@ import {
   holdSeat,
   reserveHold,
 } from "../support/reservationFlow.js";
-import { logIn as staffLogIn } from "../support/staffLogin.js";
+import { logInAsAdmin, logInAsCashier as cashierLogIn } from "../support/staffLogin.js";
 
 // cy.contains() normalises the non-breaking space that fi-FI puts before "€".
 function price(amount) {
@@ -30,11 +30,9 @@ function reserveAsNewCustomer(name, email, screeningId) {
     .then((reservation) => customerToken().then((token) => ({ reservation, token })));
 }
 
+// The customer session stays: cashier and customer are separate areas.
 function logInAsCashier() {
-  cy.clearLocalStorage();
-  cy.visit("/staff/login");
-  staffLogIn("cashier.oulu@rio.test");
-  cy.location("pathname").should("eq", "/cashier");
+  cashierLogIn();
   cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
 }
 
@@ -111,10 +109,10 @@ describe("Cashier", () => {
           cy.contains("button", "Mark as paid").should("not.exist");
         });
 
+        // The customer is still logged in in their own area.
         cy.contains("button", "Log out").click();
-        cy.visit("/login");
-        customerLogIn(email);
-        cy.location("pathname").should("eq", "/my-bookings");
+        cy.location("pathname").should("eq", "/cashier/login");
+        cy.visit("/my-bookings");
         cy.contains('[data-testid="booking-card"]', reference)
           .find('[data-testid="booking-status"]')
           .should("have.text", "Paid");
@@ -223,14 +221,16 @@ describe("Cashier", () => {
     cy.get("#cashier-panel-sell").should("be.visible");
   });
 
-  it("keeps admins and guests out of the cashier view", () => {
+  it("sends guests and admins to the cashier login", () => {
     cy.visit("/cashier");
-    cy.location("pathname").should("eq", "/staff/login");
+    cy.location("pathname").should("eq", "/cashier/login");
     cy.location("search").should("eq", `?redirect=${encodeURIComponent("/cashier")}`);
 
-    staffLogIn("admin@rio.test");
-    cy.location("pathname").should("eq", "/admin/screenings");
+    // An admin session is not a cashier session.
+    logInAsAdmin();
     cy.visit("/cashier");
-    cy.location("pathname").should("eq", "/admin/screenings");
+    cy.location("pathname").should("eq", "/cashier/login");
+    cy.location("search").should("eq", `?redirect=${encodeURIComponent("/cashier")}`);
+    cy.contains("h1", "Cashier login");
   });
 });
