@@ -21,7 +21,11 @@ const NOT_A_RESERVATION_MESSAGES = {
   cancelled: "This reservation was cancelled by the customer.",
 };
 // Mark-paid errors after which the booking may look different, so the search runs again.
-const REFRESH_ERRORS = ["RESERVATION_EXPIRED", "NOT_A_RESERVATION", "BOOKING_NOT_FOUND"];
+const REFRESH_ERRORS = [
+  "RESERVATION_EXPIRED",
+  "NOT_A_RESERVATION",
+  "BOOKING_NOT_FOUND",
+];
 
 function markPaidErrorMessage(error) {
   if (error.code === "RESERVATION_EXPIRED") {
@@ -30,7 +34,8 @@ function markPaidErrorMessage(error) {
   if (error.code === "NOT_A_RESERVATION") {
     return NOT_A_RESERVATION_MESSAGES[error.details?.status] ?? error.message;
   }
-  if (error.code === "BOOKING_NOT_FOUND") return "Booking not found in your theatre.";
+  if (error.code === "BOOKING_NOT_FOUND")
+    return "Booking not found in your theatre.";
   return "Marking as paid failed. Please try again.";
 }
 
@@ -41,26 +46,42 @@ function FindBookingPanel() {
   const [inputError, setInputError] = useState("");
   const [search, setSearch] = useState(null);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState({ key: null, bookings: [], error: null });
+  const [result, setResult] = useState({
+    key: null,
+    bookings: [],
+    error: null,
+  });
   const [dialog, setDialog] = useState({ request: 0, booking: null });
   const [markingReference, setMarkingReference] = useState(null);
   const [paidReference, setPaidReference] = useState(null);
   const [notice, setNotice] = useState("");
-  const requestKey = search ? `${search.mode}:${search.value}#${attempt}` : null;
+  const requestKey = search
+    ? `${search.mode}:${search.value}#${attempt}`
+    : null;
   const searching = search !== null && result.key !== requestKey;
   const fieldErrors =
-    !searching && result.error?.code === "VALIDATION_ERROR" ? result.error.details?.fields : null;
+    !searching && result.error?.code === "VALIDATION_ERROR"
+      ? result.error.details?.fields
+      : null;
   // Both or neither parameter is reported on "reference"; show it under the field that was used.
   const serverFieldError =
-    fieldErrors && search.mode === mode ? fieldErrors[mode] ?? fieldErrors.reference : null;
+    fieldErrors && search.mode === mode
+      ? (fieldErrors[mode] ?? fieldErrors.reference)
+      : null;
 
   useEffect(() => {
     if (search === null) return undefined;
     const controller = new AbortController();
-    findCashierBookings({ [search.mode]: search.value }, { signal: controller.signal })
-      .then(({ bookings }) => setResult({ key: requestKey, bookings, error: null }))
+    findCashierBookings(
+      { [search.mode]: search.value },
+      { signal: controller.signal },
+    )
+      .then(({ bookings }) =>
+        setResult({ key: requestKey, bookings, error: null }),
+      )
       .catch((error) => {
-        if (!controller.signal.aborted) setResult({ key: requestKey, bookings: [], error });
+        if (!controller.signal.aborted)
+          setResult({ key: requestKey, bookings: [], error });
       });
     return () => controller.abort();
   }, [search, requestKey]);
@@ -97,7 +118,6 @@ function FindBookingPanel() {
     if (markingReference) return;
     setMarkingReference(booking.reference);
     setNotice("");
-    setPaidReference(null);
     try {
       const paid = await markBookingPaid(booking.reference);
       setResult((current) => ({
@@ -119,7 +139,11 @@ function FindBookingPanel() {
 
   function renderResults() {
     if (search === null) {
-      return <p className="text-white/75">Search by booking reference or customer e-mail.</p>;
+      return (
+        <p className="text-white/75">
+          Search by booking reference or customer e-mail.
+        </p>
+      );
     }
     if (searching) {
       return (
@@ -127,7 +151,10 @@ function FindBookingPanel() {
           <p role="status" className="sr-only">
             Searching…
           </p>
-          <div aria-hidden="true" className="h-56 rounded-2xl bg-white/10 motion-safe:animate-pulse" />
+          <div
+            aria-hidden="true"
+            className="h-56 rounded-2xl bg-white/10 motion-safe:animate-pulse"
+          />
         </div>
       );
     }
@@ -136,7 +163,8 @@ function FindBookingPanel() {
       return (
         <StateMessage title="The search failed" role="alert">
           <p className="text-white/75">
-            Something went wrong on our side or the connection dropped. Please try again.
+            Something went wrong on our side or the connection dropped. Please
+            try again.
           </p>
           <button
             type="button"
@@ -158,7 +186,9 @@ function FindBookingPanel() {
     return (
       <>
         <p role="status" className="sr-only">
-          {result.bookings.length === 1 ? "1 booking found." : `${result.bookings.length} bookings found.`}
+          {result.bookings.length === 1
+            ? "1 booking found."
+            : `${result.bookings.length} bookings found.`}
         </p>
         <ul className="space-y-4">
           {result.bookings.map((booking) => (
@@ -172,7 +202,10 @@ function FindBookingPanel() {
                     : null
                 }
                 onMarkPaid={(target) =>
-                  setDialog((current) => ({ request: current.request + 1, booking: target }))
+                  setDialog((current) => ({
+                    request: current.request + 1,
+                    booking: target,
+                  }))
                 }
               />
             </li>
@@ -233,7 +266,11 @@ function FindBookingPanel() {
               />
             )}
           </div>
-          <button type="submit" disabled={searching} className={`sm:mt-6 ${GOLD_BUTTON_CLASSES}`}>
+          <button
+            type="submit"
+            disabled={searching}
+            className={`sm:mt-6 ${GOLD_BUTTON_CLASSES}`}
+          >
             {searching ? "Finding…" : "Find"}
           </button>
         </div>
@@ -251,7 +288,11 @@ function FindBookingPanel() {
       <section aria-label="Bookings found" className="mt-8">
         {renderResults()}
       </section>
-      <MarkPaidDialog openRequest={dialog.request} booking={dialog.booking} onConfirm={markPaid} />
+      <MarkPaidDialog
+        openRequest={dialog.request}
+        booking={dialog.booking}
+        onConfirm={markPaid}
+      />
     </>
   );
 }

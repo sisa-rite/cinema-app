@@ -26,7 +26,9 @@ function panelId(id) {
 function CashierPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const activeTab = TABS.some((tab) => tab.id === requestedTab) ? requestedTab : DEFAULT_TAB;
+  const activeTab = TABS.some((tab) => tab.id === requestedTab)
+    ? requestedTab
+    : DEFAULT_TAB;
   const tabRefs = useRef({});
 
   useEffect(() => {
@@ -43,7 +45,8 @@ function CashierPage() {
   function handleKeyDown(event) {
     const index = TABS.findIndex((tab) => tab.id === activeTab);
     let next;
-    if (event.key in TAB_KEYS) next = (index + TAB_KEYS[event.key] + TABS.length) % TABS.length;
+    if (event.key in TAB_KEYS)
+      next = (index + TAB_KEYS[event.key] + TABS.length) % TABS.length;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = TABS.length - 1;
     else return;
@@ -98,7 +101,9 @@ function CashierPage() {
           hidden={activeTab !== "sell"}
           className="pt-8"
         >
-          <p className="text-white/75">Coming soon: selling tickets at the counter.</p>
+          <p className="text-white/75">
+            Coming soon: selling tickets at the counter.
+          </p>
         </div>
         <div
           role="tabpanel"
