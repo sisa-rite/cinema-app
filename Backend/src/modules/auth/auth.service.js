@@ -65,33 +65,51 @@ function invalidCredentials() {
   );
 }
 
-export async function register(body = {}) {
+export function validateRegistrationFields(body = {}, { partial = false } = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) body = {};
 
   const fields = {};
-  const nameLength =
-    typeof body.name === "string" ? Array.from(body.name).length : 0;
-  if (
-    typeof body.name !== "string" ||
-    nameLength < 1 ||
-    nameLength > 100 ||
-    body.name.trim().length === 0
-  ) {
-    fields.name = "Name must be 1–100 characters";
+  if (!partial || Object.hasOwn(body, "name")) {
+    const nameLength =
+      typeof body.name === "string" ? Array.from(body.name).length : 0;
+    if (
+      typeof body.name !== "string" ||
+      nameLength < 1 ||
+      nameLength > 100 ||
+      body.name.trim().length === 0
+    ) {
+      fields.name = "Name must be 1–100 characters";
+    }
   }
-  if (typeof body.email !== "string" || !EMAIL_PATTERN.test(body.email)) {
-    fields.email = "Invalid e-mail address";
+  if (!partial || Object.hasOwn(body, "email")) {
+    if (typeof body.email !== "string" || !EMAIL_PATTERN.test(body.email)) {
+      fields.email = "Invalid e-mail address";
+    }
   }
-  if (
-    typeof body.password !== "string" ||
-    Buffer.byteLength(body.password, "utf8") < 8 ||
-    Buffer.byteLength(body.password, "utf8") > 72
-  ) {
-    fields.password = "Password must be 8–72 bytes";
+  if (!partial || Object.hasOwn(body, "password")) {
+    if (
+      typeof body.password !== "string" ||
+      Buffer.byteLength(body.password, "utf8") < 8 ||
+      Buffer.byteLength(body.password, "utf8") > 72
+    ) {
+      fields.password = "Password must be 8–72 bytes";
+    }
   }
   if (Object.keys(fields).length > 0) throw validationError(fields);
 
-  const email = body.email.toLowerCase();
+  const values = {};
+  if (Object.hasOwn(body, "name")) values.name = body.name;
+  if (Object.hasOwn(body, "email")) values.email = body.email.toLowerCase();
+  if (Object.hasOwn(body, "password")) values.password = body.password;
+  return values;
+}
+
+export function hashPassword(password) {
+  return bcrypt.hash(password, 10);
+}
+
+export async function register(body = {}) {
+  const { name, email, password } = validateRegistrationFields(body);
   if (await findUserByEmail(email)) {
     throw new AuthServiceError(
       409,
@@ -100,10 +118,10 @@ export async function register(body = {}) {
     );
   }
 
-  const passwordHash = await bcrypt.hash(body.password, 10);
+  const passwordHash = await hashPassword(password);
   let row;
   try {
-    row = await createUser({ name: body.name, email, passwordHash });
+    row = await createUser({ name, email, passwordHash });
   } catch (error) {
     if (error.code === "23505") {
       throw new AuthServiceError(
