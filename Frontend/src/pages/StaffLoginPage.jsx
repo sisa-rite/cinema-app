@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { areaRedirect } from "../auth/areas.js";
+import { AREAS, areaRedirect } from "../auth/areas.js";
 import { useAuth } from "../auth/useAuth.js";
+import StaffLoginLayout from "../components/StaffLoginLayout.jsx";
 
 const GOLD_BUTTON_CLASSES =
   "rounded-full bg-rio-gold px-6 py-2.5 font-semibold text-rio-black transition-colors hover:bg-rio-gold-light disabled:cursor-wait disabled:opacity-50";
@@ -54,78 +55,80 @@ function StaffLoginPage({ area, title }) {
   }
 
   return (
-    <div className="mx-auto max-w-sm px-4 py-16">
-      <h1 className="font-display text-3xl font-bold text-rio-gold">{title}</h1>
+    <StaffLoginLayout logoPath={AREAS[area].loginPath} logoLabel={`Rio Theatres — ${title}`}>
+      <div className="mx-auto max-w-sm px-4 py-16">
+        <h1 className="font-display text-3xl font-bold text-rio-gold">{title}</h1>
 
-      <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
-        {alert && (
-          <p role="alert" className="text-sm text-red-300">
-            {alert}
+        <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
+          {alert && (
+            <p role="alert" className="text-sm text-red-300">
+              {alert}
+            </p>
+          )}
+
+          <div className="space-y-1">
+            <label htmlFor="staff-email" className="block text-sm font-semibold text-rio-gold-light">
+              E-mail
+            </label>
+            <input
+              id="staff-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={fieldErrors.email ? true : undefined}
+              aria-describedby={fieldErrors.email ? "staff-email-error" : undefined}
+              className={INPUT_CLASSES}
+            />
+            {fieldErrors.email && (
+              <p id="staff-email-error" className="text-sm text-red-300">
+                {fieldErrors.email}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="staff-password" className="block text-sm font-semibold text-rio-gold-light">
+              Password
+            </label>
+            <input
+              id="staff-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={fieldErrors.password ? true : undefined}
+              aria-describedby={fieldErrors.password ? "staff-password-error" : undefined}
+              className={INPUT_CLASSES}
+            />
+            {fieldErrors.password && (
+              <p id="staff-password-error" className="text-sm text-red-300">
+                {fieldErrors.password}
+              </p>
+            )}
+            <label className="flex items-center gap-2 pt-1 text-sm text-white/75">
+              <input
+                type="checkbox"
+                checked={showPassword}
+                onChange={(event) => setShowPassword(event.target.checked)}
+                className="accent-rio-gold"
+              />
+              Show password
+            </label>
+          </div>
+
+          <button type="submit" disabled={submitting} className={`w-full ${GOLD_BUTTON_CLASSES}`}>
+            {submitting ? "Logging in…" : "Log in"}
+          </button>
+        </form>
+        {/* An account of another area: the token was not stored. */}
+        {wrongRole && (
+          <p role="alert" data-testid="wrong-role" className="mt-4 text-sm text-red-300">
+            {wrongRole}
           </p>
         )}
-
-        <div className="space-y-1">
-          <label htmlFor="staff-email" className="block text-sm font-semibold text-rio-gold-light">
-            E-mail
-          </label>
-          <input
-            id="staff-email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={fieldErrors.email ? true : undefined}
-            aria-describedby={fieldErrors.email ? "staff-email-error" : undefined}
-            className={INPUT_CLASSES}
-          />
-          {fieldErrors.email && (
-            <p id="staff-email-error" className="text-sm text-red-300">
-              {fieldErrors.email}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <label htmlFor="staff-password" className="block text-sm font-semibold text-rio-gold-light">
-            Password
-          </label>
-          <input
-            id="staff-password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={fieldErrors.password ? true : undefined}
-            aria-describedby={fieldErrors.password ? "staff-password-error" : undefined}
-            className={INPUT_CLASSES}
-          />
-          {fieldErrors.password && (
-            <p id="staff-password-error" className="text-sm text-red-300">
-              {fieldErrors.password}
-            </p>
-          )}
-          <label className="flex items-center gap-2 pt-1 text-sm text-white/75">
-            <input
-              type="checkbox"
-              checked={showPassword}
-              onChange={(event) => setShowPassword(event.target.checked)}
-              className="accent-rio-gold"
-            />
-            Show password
-          </label>
-        </div>
-
-        <button type="submit" disabled={submitting} className={`w-full ${GOLD_BUTTON_CLASSES}`}>
-          {submitting ? "Logging in…" : "Log in"}
-        </button>
-      </form>
-      {/* An account of another area: the token was not stored. */}
-      {wrongRole && (
-        <p role="alert" data-testid="wrong-role" className="mt-4 text-sm text-red-300">
-          {wrongRole}
-        </p>
-      )}
-    </div>
+      </div>
+    </StaffLoginLayout>
   );
 }
 

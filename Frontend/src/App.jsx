@@ -9,6 +9,7 @@ import MovieDetailPage from "./pages/MovieDetailPage.jsx";
 import ScreeningPage from "./pages/ScreeningPage.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
 import StaffLoginPage from "./pages/StaffLoginPage.jsx";
+import StaffLoginLinksPage from "./pages/StaffLoginLinksPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import SignUpPage from "./pages/SignUpPage.jsx";
 import MyBookingsPage from "./pages/MyBookingsPage.jsx";
@@ -45,11 +46,13 @@ const router = createBrowserRouter([
               </RequireArea>
             ),
           },
-          { path: "/cashier/login", element: <StaffLoginPage area="cashier" title="Cashier login" /> },
-          { path: "/admin/login", element: <StaffLoginPage area="admin" title="Admin login" /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },
+      // Staff login pages stand outside the customer layout.
+      { path: "/staff/login", element: <StaffLoginLinksPage /> },
+      { path: "/cashier/login", element: <StaffLoginPage area="cashier" title="Cashier login" /> },
+      { path: "/admin/login", element: <StaffLoginPage area="admin" title="Admin login" /> },
       {
         path: "/cashier",
         element: (
