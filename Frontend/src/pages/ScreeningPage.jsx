@@ -141,19 +141,9 @@ function SeatSelection({ initialData, initialLoadedAt }) {
               Sales for this screening are closed.
             </p>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <p role="status" className="min-h-5 text-sm text-rio-gold-light">
-                {selection.refreshMessage}
-              </p>
-              <button
-                type="button"
-                onClick={selection.refreshSeats}
-                disabled={selection.refreshing}
-                className={`ml-auto text-sm disabled:cursor-wait disabled:opacity-60 ${TEXT_LINK_CLASSES}`}
-              >
-                Refresh seats
-              </button>
-            </div>
+            <p role="status" className="min-h-5 text-sm text-rio-gold-light">
+              {selection.refreshMessage}
+            </p>
           )}
           <SeatMap
             seats={seats}
