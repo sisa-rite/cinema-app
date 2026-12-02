@@ -1,12 +1,12 @@
 import { formatTime } from "../utils/format.js";
 import { screeningTimes } from "../utils/screeningTimes.js";
 
-// FR-005: when the doors open, the ads start and the movie starts (BR-015).
+// FR-005: when the doors open and the movie starts (BR-015). The ads start is left out
+// because customers are not told how long the ads are.
 function ScreeningTimes({ startsAt }) {
-  const { doorsOpen, adsStart, movieStart } = screeningTimes(startsAt);
+  const { doorsOpen, movieStart } = screeningTimes(startsAt);
   const items = [
     { id: "doors-open", label: "Doors open", date: doorsOpen },
-    { id: "ads-start", label: "Ads", date: adsStart },
     { id: "movie-start", label: "Movie", date: movieStart },
   ];
 
