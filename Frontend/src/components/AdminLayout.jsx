@@ -4,6 +4,7 @@ import StaffHeader from "./StaffHeader.jsx";
 const NAV_ITEMS = [
   { to: "/admin/screenings", label: "Screenings" },
   { to: "/admin/movies", label: "Movies" },
+  { to: "/admin/cashiers", label: "Cashiers" },
 ];
 
 function AdminLayout() {
