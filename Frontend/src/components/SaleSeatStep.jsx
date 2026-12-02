@@ -234,8 +234,8 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
                 <TextField
                   id="sale-email"
                   type="email"
-                  label="Customer e-mail (optional)"
-                  hint="Leave empty if the customer does not want to give it."
+                  label="Customer e-mail"
+                  hint="Optional — only to find the booking later. Purchases at the counter are not added to the customer's account."
                   autoComplete="off"
                   // The "Continue" button that had focus is gone once this step shows.
                   autoFocus

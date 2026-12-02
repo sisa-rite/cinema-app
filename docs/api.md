@@ -769,6 +769,7 @@ Rules:
    Any error → rollback, nothing is saved.
 - The record of the sale is the payment row (amount, time, cashier) and the booking reference shown to the customer.
 - A sale with an e-mail can also be found by that e-mail (`GET /api/cashier/bookings?email=…`) and read with `GET /api/bookings/:reference?email=…`.
+- The e-mail is stored as `guest_email` only; the sale is never linked to a customer account, so it does not appear in "My bookings" and does not count towards the loyalty discount.
 
 ### Schema change — migration `004_cashier_sales.sql` (FR-029 card)
 
