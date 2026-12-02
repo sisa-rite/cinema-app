@@ -4,7 +4,7 @@ import { formatDateTime, formatDayLabel, formatPrice, formatTime } from "../util
 import { formatDeadline } from "../utils/reservations.js";
 
 const MARK_PAID_BUTTON_CLASSES =
-  "w-full rounded-full bg-rio-gold px-8 py-3 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
+  "w-full rounded-full bg-rio-gold px-8 py-2 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
 const STATUS_BADGES = {
   reserved: { label: "Reserved", classes: "border-rio-gold text-rio-gold-light" },
   paid: { label: "Paid", classes: "border-emerald-300 text-emerald-300" },

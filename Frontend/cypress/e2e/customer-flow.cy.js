@@ -72,6 +72,33 @@ describe("Customer flow", () => {
     });
   });
 
+  it("shows when the doors open and the accessibility notice", () => {
+    openFirstScreening();
+
+    // FR-005 / BR-015: only the doors, 27 minutes before the movie time in the line above.
+    cy.get('[data-testid="screening-times"]')
+      .should("be.visible")
+      .find("dt")
+      .then(($terms) => {
+        expect([...$terms].map((term) => term.textContent)).to.deep.equal(["Doors open"]);
+      });
+    cy.get("h1").siblings("p").find("time").then(($movieStart) => {
+      cy.get('[data-testid="doors-open-time"]').should(($doorsOpen) => {
+        const movieStart = Date.parse($movieStart.attr("dateTime"));
+        const doorsOpen = Date.parse($doorsOpen.attr("dateTime"));
+        expect(movieStart - doorsOpen).to.equal(27 * 60_000);
+        expect($doorsOpen.text()).to.match(/^\d{2}:\d{2}$/);
+      });
+    });
+
+    // FR-010
+    cy.get('[data-testid="accessibility-notice"]')
+      .should("be.visible")
+      .and("have.attr", "role", "note")
+      .and("contain.text", "not barrier-free")
+      .and("contain.text", "only in the ground row");
+  });
+
   it("holds two seats, pays and shows the confirmation", () => {
     const email = `e2e-${Date.now()}@test.rio`;
     withoutAgeRating();

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createBooking } from "../api/bookings.js";
 import { ApiError } from "../api/client.js";
+import AccessibilityNotice from "../components/AccessibilityNotice.jsx";
 import AgeRatingBadge from "../components/AgeRatingBadge.jsx";
+import ScreeningTimes from "../components/ScreeningTimes.jsx";
 import SeatLegend from "../components/SeatLegend.jsx";
 import SeatMap from "../components/SeatMap.jsx";
 import SelectionSummary from "../components/SelectionSummary.jsx";
@@ -116,6 +118,7 @@ function SeatSelection({ initialData, initialLoadedAt }) {
           </time>
           {movie.ageRating && <AgeRatingBadge rating={movie.ageRating} />}
         </p>
+        <ScreeningTimes startsAt={screening.startsAt} />
         <p className="text-sm text-white/75">
           {theatre.name} · {hall.name}
         </p>
@@ -138,19 +141,9 @@ function SeatSelection({ initialData, initialLoadedAt }) {
               Sales for this screening are closed.
             </p>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <p role="status" className="min-h-5 text-sm text-rio-gold-light">
-                {selection.refreshMessage}
-              </p>
-              <button
-                type="button"
-                onClick={selection.refreshSeats}
-                disabled={selection.refreshing}
-                className={`ml-auto text-sm disabled:cursor-wait disabled:opacity-60 ${TEXT_LINK_CLASSES}`}
-              >
-                Refresh seats
-              </button>
-            </div>
+            <p role="status" className="min-h-5 text-sm text-rio-gold-light">
+              {selection.refreshMessage}
+            </p>
           )}
           <SeatMap
             seats={seats}
@@ -161,6 +154,7 @@ function SeatSelection({ initialData, initialLoadedAt }) {
             readOnly={salesClosed}
           />
           <SeatLegend />
+          <AccessibilityNotice />
         </section>
         {!salesClosed && (
           <SelectionSummary

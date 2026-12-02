@@ -3,9 +3,9 @@ import { formatDayLabel, formatPrice, formatTime } from "../utils/format.js";
 import SeatChips from "./SeatChips.jsx";
 
 const GOLD_BUTTON_CLASSES =
-  "rounded-full bg-rio-gold px-8 py-3 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
+  "rounded-full bg-rio-gold px-8 py-2 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
 const SECONDARY_BUTTON_CLASSES =
-  "rounded-full border border-rio-gold/60 px-8 py-3 text-lg font-semibold text-rio-gold transition-colors hover:border-rio-gold hover:bg-rio-gold/10";
+  "rounded-full border border-rio-gold/60 px-8 py-2 text-lg font-semibold text-rio-gold transition-colors hover:border-rio-gold hover:bg-rio-gold/10";
 
 function countTickets(seats, ticketType) {
   return seats.filter((seat) => seat.ticketType === ticketType).length;
