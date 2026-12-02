@@ -20,7 +20,31 @@ const SCREENING_SELECT = `SELECT screening.id, screening.starts_at,
            WHERE booking.status = 'reserved'
              AND booking.payment_deadline > NOW()
              AND seat.type IS DISTINCT FROM 'owner'
-         )::integer AS tickets_reserved
+         )::integer AS tickets_reserved,
+         (
+           SELECT COUNT(*)::integer
+           FROM seats AS normal_seat
+           WHERE normal_seat.hall_id = hall.id
+             AND normal_seat.type = 'normal'
+         ) - COUNT(DISTINCT ticket.seat_id) FILTER (
+           WHERE seat.type = 'normal'
+             AND NOT ticket.is_wheelchair
+             AND (
+               booking.status = 'paid'
+               OR (booking.status = 'held' AND booking.hold_expires_at > NOW())
+               OR (
+                 booking.status = 'reserved'
+                 AND booking.payment_deadline > NOW()
+               )
+             )
+         )::integer AS seats_available,
+         COALESCE((
+           SELECT SUM(payment.amount)
+           FROM bookings AS paid_booking
+           JOIN payments AS payment ON payment.booking_id = paid_booking.id
+           WHERE paid_booking.screening_id = screening.id
+             AND paid_booking.status = 'paid'
+         ), 0)::numeric AS revenue
   FROM screenings AS screening
   JOIN movies AS movie ON movie.id = screening.movie_id
   JOIN halls AS hall ON hall.id = screening.hall_id

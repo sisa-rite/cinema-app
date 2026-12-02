@@ -240,6 +240,8 @@ function toScreeningResponse(row) {
     ticketsSold: row.tickets_sold,
     ticketsHeld: row.tickets_held,
     ticketsReserved: row.tickets_reserved,
+    seatsAvailable: row.seats_available,
+    revenue: Number(row.revenue),
   };
 }
 
