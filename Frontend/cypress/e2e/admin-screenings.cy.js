@@ -1,6 +1,11 @@
 // Runs against the real backend with the seeded admin account and movies.
 // The tests share one screening and run in order; the delete test removes it again.
-import { addDays, todayKey } from "../../src/utils/format.js";
+// The sales overview test (FR-035) creates its own screening in Oulu Hall 1, 70–369 days ahead.
+// It STAYS in the database: it has paid tickets, so it cannot be deleted (BR-008).
+// `npm run seed -- --reset` in Backend/ removes it locally.
+import { addDays, formatPrice, helsinkiDateTimeToIso, todayKey } from "../../src/utils/format.js";
+import { uniqueEmail } from "../support/customerAccount.js";
+import { lastResponse } from "../support/customerFlow.js";
 import { logIn } from "../support/staffLogin.js";
 
 // 40–59 days ahead, outside the seeded 14 days and different between repeated local runs.
@@ -144,5 +149,94 @@ describe("Admin screenings", () => {
       .and("have.focus");
     cy.get("#screening-basePrice-error").should("have.text", priceBeforePublishing);
     cy.get("@createScreening.all").should("have.length", 0);
+  });
+});
+
+describe("Admin sales overview", () => {
+  // Far from the other specs' days, so reruns rarely meet the paid screening of an earlier run.
+  const salesDay = addDays(todayKey(), 70 + (Math.floor(Date.now() / 60_000) % 300));
+  const salesListUrl = `/admin/screenings?from=${salesDay}`;
+  const salesTime = "15:00";
+
+  function salesRow() {
+    return cy.contains('table [data-testid="screening-row"]', `${salesTime}–`);
+  }
+
+  function expectSales({ sold, reserved, available, revenue }) {
+    salesRow().within(() => {
+      cy.get('[data-testid="sales-sold"]').should("have.text", String(sold));
+      cy.get('[data-testid="sales-reserved"]').should("have.text", String(reserved));
+      cy.get('[data-testid="sales-available"]').should("have.text", String(available));
+      cy.get('[data-testid="sales-revenue"]').should("have.text", formatPrice(revenue));
+    });
+  }
+
+  it("shows sold, reserved and available seats and the revenue per screening", () => {
+    cy.intercept("GET", "**/api/admin/halls").as("halls");
+    visitAsAdmin(salesListUrl);
+    // The theatre filter is built from the halls, so they have arrived once it shows Oulu.
+    cy.contains("fieldset label", "Oulu");
+    lastResponse("@halls").then(({ request, response }) => {
+      const origin = new URL(request.url).origin;
+      const hall = response.body.find(({ name, theatre }) => theatre.city === "oulu" && name === "Hall 1");
+
+      cy.window()
+        .its("localStorage")
+        .invoke("getItem", "rio-token-admin")
+        .then((token) => {
+          const headers = { Authorization: `Bearer ${token}` };
+          cy.request({ url: `${origin}/api/admin/movies`, headers })
+            .its("body")
+            .then((movies) =>
+              cy.request({
+                method: "POST",
+                url: `${origin}/api/admin/screenings`,
+                headers,
+                body: {
+                  movieId: movies.find(({ published }) => published).id,
+                  hallId: hall.id,
+                  startsAt: helsinkiDateTimeToIso(salesDay, salesTime),
+                  basePrice: 9.5,
+                  published: true,
+                },
+              }),
+            )
+            .its("body.id")
+            .as("salesScreeningId");
+          cy.wrap(origin).as("apiOrigin");
+        });
+    });
+
+    cy.reload();
+    expectSales({ sold: 0, reserved: 0, available: 99, revenue: 0 });
+
+    // A guest buys 2 tickets: hold, then the simulated online payment.
+    cy.get("@apiOrigin").then((origin) =>
+      cy.get("@salesScreeningId").then((screeningId) => {
+        const email = uniqueEmail();
+        cy.request(`${origin}/api/screenings/${screeningId}/seats`)
+          .its("body.seats")
+          .then((seats) => {
+            const seatIds = seats
+              .filter(({ state }) => state === "available")
+              .slice(0, 2)
+              .map(({ id }) => id);
+            return cy.request("POST", `${origin}/api/bookings`, { screeningId, seatIds, email });
+          })
+          .then(({ body }) =>
+            cy.request("POST", `${origin}/api/bookings/${body.reference}/pay`, {
+              email,
+              acceptNoRefund: true,
+            }),
+          )
+          .its("body.totalPrice")
+          .as("revenue");
+      }),
+    );
+
+    cy.reload();
+    cy.get("@revenue").then((revenue) =>
+      expectSales({ sold: 2, reserved: 0, available: 97, revenue }),
+    );
   });
 });
