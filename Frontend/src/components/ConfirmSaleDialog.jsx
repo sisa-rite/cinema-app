@@ -3,9 +3,9 @@ import { formatPrice } from "../utils/format.js";
 
 const CONFIRM = "confirm";
 const GOLD_BUTTON_CLASSES =
-  "rounded-full bg-rio-gold px-6 py-3 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
+  "rounded-full bg-rio-gold px-6 py-2 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
 const SECONDARY_BUTTON_CLASSES =
-  "rounded-full border border-rio-gold/60 px-6 py-3 text-lg font-semibold text-rio-gold transition-colors hover:border-rio-gold hover:bg-rio-gold/10";
+  "rounded-full border border-rio-gold/60 px-6 py-2 text-lg font-semibold text-rio-gold transition-colors hover:border-rio-gold hover:bg-rio-gold/10";
 
 // Native modal with the openRequest pattern of MarkPaidDialog; "Back" gets focus because a
 // sale cannot be undone.
@@ -48,7 +48,10 @@ function ConfirmSaleDialog({ openRequest, ticketCount, total, onConfirm }) {
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-rio-gold/40 bg-rio-surface p-0 text-white shadow-rio-glow backdrop:bg-rio-black/80"
     >
       <div className="space-y-4 p-6">
-        <h2 id={titleId} className="font-display text-xl font-bold text-rio-gold">
+        <h2
+          id={titleId}
+          className="font-display text-xl font-bold text-rio-gold"
+        >
           Sell {ticketCount} {ticketCount === 1 ? "ticket" : "tickets"}?
         </h2>
         <p id={textId} className="text-white/85">

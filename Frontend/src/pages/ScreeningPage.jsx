@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createBooking } from "../api/bookings.js";
 import { ApiError } from "../api/client.js";
+import AccessibilityNotice from "../components/AccessibilityNotice.jsx";
 import AgeRatingBadge from "../components/AgeRatingBadge.jsx";
+import ScreeningTimes from "../components/ScreeningTimes.jsx";
 import SeatLegend from "../components/SeatLegend.jsx";
 import SeatMap from "../components/SeatMap.jsx";
 import SelectionSummary from "../components/SelectionSummary.jsx";
@@ -116,6 +118,7 @@ function SeatSelection({ initialData, initialLoadedAt }) {
           </time>
           {movie.ageRating && <AgeRatingBadge rating={movie.ageRating} />}
         </p>
+        <ScreeningTimes startsAt={screening.startsAt} />
         <p className="text-sm text-white/75">
           {theatre.name} · {hall.name}
         </p>
@@ -161,6 +164,7 @@ function SeatSelection({ initialData, initialLoadedAt }) {
             readOnly={salesClosed}
           />
           <SeatLegend />
+          <AccessibilityNotice />
         </section>
         {!salesClosed && (
           <SelectionSummary

@@ -2,9 +2,9 @@ import { useEffect, useId, useRef } from "react";
 
 const CONFIRM = "confirm";
 const GOLD_BUTTON_CLASSES =
-  "rounded-full bg-rio-gold px-6 py-3 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
+  "rounded-full bg-rio-gold px-6 py-2 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
 const SECONDARY_BUTTON_CLASSES =
-  "rounded-full border border-rio-gold/60 px-6 py-3 text-lg font-semibold text-rio-gold transition-colors hover:border-rio-gold hover:bg-rio-gold/10";
+  "rounded-full border border-rio-gold/60 px-6 py-2 text-lg font-semibold text-rio-gold transition-colors hover:border-rio-gold hover:bg-rio-gold/10";
 
 // Native modal with the openRequest pattern of MarkPaidDialog. Deactivates an active cashier
 // or reactivates a deactivated one; "Back" gets focus.

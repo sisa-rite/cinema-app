@@ -11,6 +11,7 @@ import { ticketsTotal } from "../utils/tickets.js";
 import AgeRatingBadge from "./AgeRatingBadge.jsx";
 import ConfirmSaleDialog from "./ConfirmSaleDialog.jsx";
 import LonelySeatDialog from "./LonelySeatDialog.jsx";
+import ScreeningTimes from "./ScreeningTimes.jsx";
 import SeatLegend from "./SeatLegend.jsx";
 import SeatMap from "./SeatMap.jsx";
 import StateMessage from "./StateMessage.jsx";
@@ -151,10 +152,11 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
           </time>
           {movie.ageRating && <AgeRatingBadge rating={movie.ageRating} />}
         </p>
+        <ScreeningTimes startsAt={screening.startsAt} />
         <p className="text-sm text-white/75">
           {theatre.name} · {hall.name}
         </p>
-        {/* FR-010 at the counter: no pop-up, the cashier checks the ID in person. */}
+        {/* FR-016 at the counter: no pop-up, the cashier checks the ID in person. */}
         {requiresAgeCheck(movie.ageRating) && (
           <p
             data-testid="check-id-note"
