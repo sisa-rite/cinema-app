@@ -44,7 +44,7 @@ describe("Staff login", () => {
     logIn("cashier.oulu@rio.test");
 
     cy.location("pathname").should("eq", "/cashier");
-    cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
+    cy.contains('[role="tab"]', "Sell tickets").should("have.attr", "aria-selected", "true");
     cy.contains("header a", "Rio Theatres — Cashier").should("have.attr", "href", "/cashier");
     cy.contains("header", "Oulu Cashier");
     cy.get('nav[aria-label="Choose cinema"]').should("not.exist");

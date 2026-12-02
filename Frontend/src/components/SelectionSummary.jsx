@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { getMyLoyalty } from "../api/me.js";
 import { useAuth } from "../auth/useAuth.js";
 import { requiresAgeCheck } from "../utils/ageRating.js";
-import { formatPrice } from "../utils/format.js";
-import { MAX_TICKETS, ticketsTotal } from "../utils/tickets.js";
+import { useLonelySeatCheck } from "../hooks/useLonelySeatCheck.js";
 import AgeRatingDialog from "./AgeRatingDialog.jsx";
 import LonelySeatDialog from "./LonelySeatDialog.jsx";
-import TicketCounter from "./TicketCounter.jsx";
+import TicketSelection from "./TicketSelection.jsx";
 
 const GOLD_BUTTON_CLASSES =
   "rounded-full bg-rio-gold px-6 py-2.5 font-semibold text-rio-black transition-colors hover:bg-rio-gold-light disabled:cursor-not-allowed disabled:opacity-50";
@@ -72,28 +71,18 @@ function SelectionSummary({
   const [ageDialogRequest, setAgeDialogRequest] = useState(0);
   // Storing the screening id (not a boolean) makes the confirmation reset for another screening.
   const [ageConfirmedFor, setAgeConfirmedFor] = useState(null);
-  const [lonelyDialogRequest, setLonelyDialogRequest] = useState(0);
-  // "Continue anyway" holds for exactly this screening and these seats; any change asks again.
-  const selectionKey = `${screeningId}:${seats.map((seat) => seat.id).sort((a, b) => a - b).join(",")}`;
-  const [lonelyConfirmedFor, setLonelyConfirmedFor] = useState(null);
   const ticketCount = seats.length + wheelchairSpaces;
   const assignedSeats = ticketTypes.adult + ticketTypes.child;
   const unassignedSeats = seats.length - assignedSeats;
   const canContinue = ticketCount > 0 && unassignedSeats === 0;
   const showEmailStep = step === "email" && canContinue;
-  const wheelchairMax = Math.min(wheelchairAvailable, MAX_TICKETS - seats.length);
   const needsAgeCheck = requiresAgeCheck(ageRating) && ageConfirmedFor !== screeningId;
-  const needsLonelyCheck = lonelySeats.length > 0 && lonelyConfirmedFor !== selectionKey;
-
-  function handleContinue() {
-    if (needsLonelyCheck) setLonelyDialogRequest((n) => n + 1);
-    else continueAfterLonelyCheck();
-  }
-
-  function confirmLonelySeats() {
-    setLonelyConfirmedFor(selectionKey);
-    continueAfterLonelyCheck();
-  }
+  const lonelyCheck = useLonelySeatCheck({
+    screeningId,
+    seats,
+    lonelySeats,
+    onContinue: continueAfterLonelyCheck,
+  });
 
   function continueAfterLonelyCheck() {
     if (needsAgeCheck) setAgeDialogRequest((n) => n + 1);
@@ -116,84 +105,20 @@ function SelectionSummary({
       // With the ticket counters the summary is too tall to stick over the seat map on a phone.
       className="space-y-3 rounded-2xl border border-rio-gold/30 bg-rio-surface p-4 sm:p-6 lg:sticky lg:top-6"
     >
-      <div className="flex items-baseline justify-between gap-4">
-        <h2
-          id="selection-summary-title"
-          className="font-display text-lg font-bold text-rio-gold"
-        >
-          Your tickets ({ticketCount})
-        </h2>
-        <p className="text-right">
-          <span className="sr-only">Total: </span>
-          <span data-testid="selection-total" className="text-lg font-semibold text-rio-gold-light">
-            {formatPrice(ticketsTotal(prices, ticketTypes, wheelchairSpaces))}
-          </span>
-        </p>
-      </div>
-
-      {seats.length === 0 ? (
-        <p className="text-sm text-white/70">No seats selected yet.</p>
-      ) : (
-        <ul className="flex max-h-16 flex-wrap gap-2 overflow-y-auto lg:max-h-none">
-          {seats.map((seat) => (
-            <li
-              key={seat.id}
-              className="rounded-full border border-rio-gold/50 px-3 py-1 text-xs font-semibold text-rio-gold-light"
-            >
-              Row {seat.rowNumber} · Seat {seat.seatNumber}
-            </li>
-          ))}
-        </ul>
-      )}
-      {fieldErrors.seatIds && (
-        <p className="text-sm text-red-300">{fieldErrors.seatIds}</p>
-      )}
-
-      <div className="space-y-3 border-t border-rio-gold/20 pt-3">
-        <TicketCounter
-          id="adult-tickets"
-          label="Adult ticket"
-          description={formatPrice(prices.adult)}
-          value={ticketTypes.adult}
-          onChange={(adult) => onTicketTypesChange(adult, ticketTypes.child)}
-          canDecrement={!submitting && ticketTypes.adult > 0}
-          canIncrement={!submitting && unassignedSeats > 0}
-        />
-        <TicketCounter
-          id="child-tickets"
-          label="Child ticket"
-          description={`Up to ${childMaxAge} years · ${formatPrice(prices.child)}`}
-          value={ticketTypes.child}
-          onChange={(child) => onTicketTypesChange(ticketTypes.adult, child)}
-          canDecrement={!submitting && ticketTypes.child > 0}
-          canIncrement={!submitting && unassignedSeats > 0}
-        />
-        {unassignedSeats > 0 && (
-          <p role="status" className="text-xs text-rio-gold-light">
-            Choose a ticket type for {unassignedSeats} more{" "}
-            {unassignedSeats === 1 ? "seat" : "seats"}.
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-2 border-t border-rio-gold/20 pt-3">
-        <TicketCounter
-          id="wheelchair-spaces"
-          label="Wheelchair space"
-          description={`In front of row 1, no seat needed · ${formatPrice(prices.adult)}`}
-          value={wheelchairSpaces}
-          onChange={onWheelchairSpacesChange}
-          canDecrement={!submitting && wheelchairSpaces > 0}
-          canIncrement={!submitting && wheelchairSpaces < wheelchairMax}
-        />
-        {wheelchairAvailable === 0 ? (
-          <p className="text-xs text-white/60">No wheelchair spaces are left for this screening.</p>
-        ) : (
-          ticketCount >= MAX_TICKETS && (
-            <p className="text-xs text-white/60">One order can have up to {MAX_TICKETS} tickets.</p>
-          )
-        )}
-      </div>
+      <TicketSelection
+        titleId="selection-summary-title"
+        title="Your tickets"
+        seats={seats}
+        prices={prices}
+        childMaxAge={childMaxAge}
+        ticketTypes={ticketTypes}
+        onTicketTypesChange={onTicketTypesChange}
+        wheelchairSpaces={wheelchairSpaces}
+        wheelchairAvailable={wheelchairAvailable}
+        onWheelchairSpacesChange={onWheelchairSpacesChange}
+        disabled={submitting}
+        seatError={fieldErrors.seatIds}
+      />
 
       {accountEmail && (
         <LoyaltyHint
@@ -259,7 +184,7 @@ function SelectionSummary({
       ) : (
         <button
           type="button"
-          onClick={handleContinue}
+          onClick={lonelyCheck.handleContinue}
           disabled={!canContinue}
           className={`w-full ${GOLD_BUTTON_CLASSES}`}
         >
@@ -267,11 +192,7 @@ function SelectionSummary({
         </button>
       )}
 
-      <LonelySeatDialog
-        openRequest={lonelyDialogRequest}
-        seats={lonelySeats}
-        onContinue={confirmLonelySeats}
-      />
+      <LonelySeatDialog {...lonelyCheck.dialogProps} />
       {requiresAgeCheck(ageRating) && (
         <AgeRatingDialog
           openRequest={ageDialogRequest}
