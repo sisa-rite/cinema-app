@@ -24,7 +24,7 @@ function logInAsNewCashier() {
 
 function expectCashierView(cashierName) {
   cy.location("pathname").should("eq", "/cashier");
-  cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
+  cy.contains('[role="tab"]', "Sell tickets").should("have.attr", "aria-selected", "true");
   cy.contains("header", cashierName);
 }
 

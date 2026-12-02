@@ -13,3 +13,13 @@ export function findCashierBookings({ reference, email }, { signal } = {}) {
 export function markBookingPaid(reference) {
   return apiPost(`/api/cashier/bookings/${encodeURIComponent(reference)}/mark-paid`, {});
 }
+
+// date is a Helsinki day ("2026-11-28"); the server lists only screenings that have not started.
+export function getCashierScreenings(date, { signal } = {}) {
+  return apiGet(`/api/cashier/screenings?${new URLSearchParams({ date })}`, { signal });
+}
+
+// Walk-in sale: the booking is created and paid at once. email is null when not given.
+export function createCashierSale(sale) {
+  return apiPost("/api/cashier/sales", sale);
+}

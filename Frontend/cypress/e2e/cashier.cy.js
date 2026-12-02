@@ -30,10 +30,13 @@ function reserveAsNewCustomer(name, email, screeningId) {
     .then((reservation) => customerToken().then((token) => ({ reservation, token })));
 }
 
-// The customer session stays: cashier and customer are separate areas.
+// The customer session stays: cashier and customer are separate areas. "Sell tickets" is the
+// default tab (cashier-sales.cy.js), so this opens "Find booking".
 function logInAsCashier() {
   cashierLogIn();
-  cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
+  cy.contains('[role="tab"]', "Sell tickets").should("have.attr", "aria-selected", "true");
+  cy.contains('[role="tab"]', "Find booking").click();
+  cy.location("search").should("eq", "?tab=find");
 }
 
 function search(mode, value) {
@@ -197,15 +200,25 @@ describe("Cashier", () => {
   });
 
   it("switches tabs with the mouse and the keyboard and keeps the tab in the URL", () => {
-    logInAsCashier();
-    cy.get("#cashier-reference").type("rio-abc");
-
+    cashierLogIn();
+    cy.location("search").should("eq", "");
     cy.contains('[role="tab"]', "Sell tickets")
+      .should("have.attr", "aria-selected", "true")
+      .and("have.attr", "tabindex", "0");
+    cy.get("#cashier-panel-sell").should("be.visible").and("contain", "Screenings");
+    cy.get("#cashier-panel-find").should("not.be.visible");
+
+    cy.contains('[role="tab"]', "Find booking")
       .should("have.attr", "aria-selected", "false")
       .and("have.attr", "tabindex", "-1")
       .click();
+    cy.location("search").should("eq", "?tab=find");
+    cy.get("#cashier-reference").type("rio-abc");
+
+    cy.get("#cashier-tab-find").focus().trigger("keydown", { key: "ArrowLeft" });
+    cy.focused().should("have.id", "cashier-tab-sell").and("have.attr", "aria-selected", "true");
     cy.location("search").should("eq", "?tab=sell");
-    cy.get("#cashier-panel-sell").should("be.visible").and("contain", "Coming soon");
+    cy.get("#cashier-panel-sell").should("be.visible");
     cy.get("#cashier-panel-find").should("not.be.visible");
 
     cy.focused().should("have.id", "cashier-tab-sell").trigger("keydown", { key: "ArrowRight" });
@@ -216,9 +229,11 @@ describe("Cashier", () => {
 
     cy.focused().trigger("keydown", { key: "Home" });
     cy.focused().should("have.id", "cashier-tab-sell");
+    cy.focused().trigger("keydown", { key: "End" });
+    cy.focused().should("have.id", "cashier-tab-find");
     cy.reload();
-    cy.contains('[role="tab"]', "Sell tickets").should("have.attr", "aria-selected", "true");
-    cy.get("#cashier-panel-sell").should("be.visible");
+    cy.contains('[role="tab"]', "Find booking").should("have.attr", "aria-selected", "true");
+    cy.get("#cashier-panel-find").should("be.visible");
   });
 
   it("sends guests and admins to the cashier login", () => {

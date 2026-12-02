@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import FindBookingPanel from "../components/FindBookingPanel.jsx";
+import SellTicketsPanel from "../components/SellTicketsPanel.jsx";
 import StaffHeader from "../components/StaffHeader.jsx";
 
 const PAGE_TITLE = "Cashier — Rio Theatres";
@@ -9,8 +10,7 @@ const TABS = [
   { id: "sell", label: "Sell tickets" },
   { id: "find", label: "Find booking" },
 ];
-// Becomes "sell" once walk-in sales (FR-029) exist.
-const DEFAULT_TAB = "find";
+const DEFAULT_TAB = "sell";
 const TAB_KEYS = { ArrowLeft: -1, ArrowRight: 1 };
 
 function tabId(id) {
@@ -97,13 +97,10 @@ function CashierPage() {
           role="tabpanel"
           id={panelId("sell")}
           aria-labelledby={tabId("sell")}
-          tabIndex={0}
           hidden={activeTab !== "sell"}
           className="pt-8"
         >
-          <p className="text-white/75">
-            Coming soon: selling tickets at the counter.
-          </p>
+          <SellTicketsPanel />
         </div>
         <div
           role="tabpanel"

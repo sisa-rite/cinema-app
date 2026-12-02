@@ -2,16 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createBooking } from "../api/bookings.js";
 import { ApiError } from "../api/client.js";
-import { getScreeningSeats } from "../api/screenings.js";
 import AgeRatingBadge from "../components/AgeRatingBadge.jsx";
 import SeatLegend from "../components/SeatLegend.jsx";
 import SeatMap from "../components/SeatMap.jsx";
 import SelectionSummary from "../components/SelectionSummary.jsx";
 import StateMessage from "../components/StateMessage.jsx";
+import { useScreeningSeats } from "../hooks/useScreeningSeats.js";
+import { useSeatSelection } from "../hooks/useSeatSelection.js";
 import { saveBookingEmail } from "../utils/bookingStorage.js";
 import { formatDayLabel, formatTime } from "../utils/format.js";
-import { findNewLonelySeats, isHallMoreThanHalfFull } from "../utils/lonelySeats.js";
-import { MAX_TICKETS, fitTicketTypes } from "../utils/tickets.js";
+import { seatLabels } from "../utils/seats.js";
 
 const DEFAULT_TITLE = "Rio Theatres";
 const NOT_FOUND_CODES = new Set(["SCREENING_NOT_FOUND", "INVALID_ID"]);
@@ -20,12 +20,8 @@ const TEXT_LINK_CLASSES =
   "rounded-sm font-semibold text-rio-gold underline-offset-4 hover:underline";
 const IDLE_HOLD = { submitting: false, fieldErrors: {}, alert: null };
 
-const bySeatPosition = (a, b) => a.rowNumber - b.rowNumber || a.seatNumber - b.seatNumber;
-const seatLabel = (seat) => `Row ${seat.rowNumber} · Seat ${seat.seatNumber}`;
-
 function takenSeatsMessage(seats, takenIds) {
-  const taken = new Set(takenIds);
-  const names = seats.filter((seat) => taken.has(seat.id)).sort(bySeatPosition).map(seatLabel);
+  const names = seatLabels(seats, takenIds);
   if (names.length === 0) return "Sorry, someone was faster: some of your seats are no longer available.";
   const verb = names.length === 1 ? "is" : "are";
   return `Sorry, someone was faster: ${names.join(", ")} ${verb} no longer available.`;
@@ -38,38 +34,16 @@ function wheelchairUnavailableMessage(available) {
 }
 
 function SeatSelection({ initialData, initialLoadedAt }) {
-  const [data, setData] = useState({ ...initialData, loadedAt: initialLoadedAt });
-  const [selection, setSelection] = useState({ ids: [], dropped: false });
-  const [ticketTypes, setTicketTypes] = useState({ adult: 0, child: 0, seatCount: 0 });
-  const [wheelchairSpaces, setWheelchairSpaces] = useState(0);
-  const [refreshStatus, setRefreshStatus] = useState("idle");
+  const selection = useSeatSelection(initialData, initialLoadedAt);
   const [hold, setHold] = useState(IDLE_HOLD);
   const [serverClosed, setServerClosed] = useState(false);
-  const refreshController = useRef(null);
   const holdPending = useRef(false);
   const navigate = useNavigate();
 
-  const { screening, seats } = data;
+  const { screening, seats, selectedSeats, ticketTypes: types, wheelchairSpaces } = selection;
   const { movie, theatre, hall } = screening;
-  const salesClosed = serverClosed || Date.parse(screening.startsAt) <= data.loadedAt;
+  const salesClosed = serverClosed || Date.parse(screening.startsAt) <= selection.loadedAt;
   const screeningLabel = `${formatDayLabel(screening.startsAt)} ${formatTime(screening.startsAt)}`;
-
-  const selectedSeats = seats
-    .filter((seat) => selection.ids.includes(seat.id))
-    .sort(bySeatPosition);
-  // FR-011: only a hall that is more than half full warns about single empty seats.
-  const lonelySeats = isHallMoreThanHalfFull(seats)
-    ? findNewLonelySeats(seats, selection.ids).sort(bySeatPosition)
-    : [];
-  const maxSeats = MAX_TICKETS - wheelchairSpaces;
-
-  // Seats change in several places (clicks, refresh, taken seats); adjusting the
-  // adult/child split during render keeps it in step with all of them.
-  let types = ticketTypes;
-  if (types.seatCount !== selectedSeats.length) {
-    types = fitTicketTypes(types, selectedSeats.length);
-    setTicketTypes(types);
-  }
 
   useEffect(() => {
     document.title = `${movie.title} — ${screeningLabel} — ${DEFAULT_TITLE}`;
@@ -78,40 +52,9 @@ function SeatSelection({ initialData, initialLoadedAt }) {
     };
   }, [movie.title, screeningLabel]);
 
-  useEffect(() => () => refreshController.current?.abort(), []);
-
   function toggleSeat(seatId) {
     setHold((current) => (current.alert ? { ...current, alert: null } : current));
-    setSelection(({ ids, dropped }) => {
-      if (ids.includes(seatId)) return { ids: ids.filter((id) => id !== seatId), dropped };
-      if (ids.length >= maxSeats) return { ids, dropped };
-      return { ids: [...ids, seatId], dropped };
-    });
-  }
-
-  async function refreshSeats() {
-    refreshController.current?.abort();
-    const controller = new AbortController();
-    refreshController.current = controller;
-    setRefreshStatus("loading");
-
-    try {
-      const next = await getScreeningSeats(screening.id, { signal: controller.signal });
-      const available = new Set(
-        next.seats.filter((seat) => seat.state === "available").map((seat) => seat.id),
-      );
-      const wheelchairLeft = next.screening.wheelchairSpaces.available;
-      const wheelchairDropped = wheelchairSpaces > wheelchairLeft;
-      setData({ ...next, loadedAt: Date.now() });
-      setWheelchairSpaces((count) => Math.min(count, wheelchairLeft));
-      setSelection(({ ids }) => {
-        const kept = ids.filter((id) => available.has(id));
-        return { ids: kept, dropped: kept.length < ids.length || wheelchairDropped };
-      });
-      setRefreshStatus("idle");
-    } catch {
-      if (!controller.signal.aborted) setRefreshStatus("failed");
-    }
+    selection.toggleSeat(seatId);
   }
 
   async function holdSeats(email) {
@@ -139,13 +82,13 @@ function SeatSelection({ initialData, initialLoadedAt }) {
       } else if (code === "SEATS_UNAVAILABLE") {
         const takenIds = error.details?.seatIds ?? [];
         setHold({ ...IDLE_HOLD, alert: { text: takenSeatsMessage(seats, takenIds), retry: false } });
-        setSelection(({ ids }) => ({ ids: ids.filter((id) => !takenIds.includes(id)), dropped: false }));
-        refreshSeats();
+        selection.dropSeats(takenIds);
+        selection.refreshSeats();
       } else if (code === "WHEELCHAIR_SPACES_UNAVAILABLE") {
         const left = error.details?.available ?? 0;
         setHold({ ...IDLE_HOLD, alert: { text: wheelchairUnavailableMessage(left), retry: false } });
-        setWheelchairSpaces((count) => Math.min(count, left));
-        refreshSeats();
+        selection.limitWheelchairSpaces(left);
+        selection.refreshSeats();
       } else if (code === "VALIDATION_ERROR" && (error.details?.fields?.email || error.details?.fields?.seatIds)) {
         setHold({ ...IDLE_HOLD, fieldErrors: error.details.fields });
       } else {
@@ -156,11 +99,6 @@ function SeatSelection({ initialData, initialLoadedAt }) {
       }
     }
   }
-
-  let refreshMessage = "";
-  if (refreshStatus === "loading") refreshMessage = "Refreshing seats…";
-  else if (refreshStatus === "failed") refreshMessage = "We couldn’t refresh the seats. Please try again.";
-  else if (selection.dropped) refreshMessage = "Some of your selected tickets are no longer available.";
 
   return (
     <div className={CONTAINER_CLASSES}>
@@ -202,12 +140,12 @@ function SeatSelection({ initialData, initialLoadedAt }) {
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <p role="status" className="min-h-5 text-sm text-rio-gold-light">
-                {refreshMessage}
+                {selection.refreshMessage}
               </p>
               <button
                 type="button"
-                onClick={refreshSeats}
-                disabled={refreshStatus === "loading"}
+                onClick={selection.refreshSeats}
+                disabled={selection.refreshing}
                 className={`ml-auto text-sm disabled:cursor-wait disabled:opacity-60 ${TEXT_LINK_CLASSES}`}
               >
                 Refresh seats
@@ -216,10 +154,10 @@ function SeatSelection({ initialData, initialLoadedAt }) {
           )}
           <SeatMap
             seats={seats}
-            selectedIds={selection.ids}
+            selectedIds={selection.selectedIds}
             onToggle={toggleSeat}
             hallName={hall.name}
-            maxSelected={maxSeats}
+            maxSelected={selection.maxSeats}
             readOnly={salesClosed}
           />
           <SeatLegend />
@@ -230,16 +168,14 @@ function SeatSelection({ initialData, initialLoadedAt }) {
             movieTitle={movie.title}
             ageRating={movie.ageRating}
             seats={selectedSeats}
-            lonelySeats={lonelySeats}
+            lonelySeats={selection.lonelySeats}
             prices={screening.prices}
             childMaxAge={screening.childMaxAge}
             ticketTypes={types}
-            onTicketTypesChange={(adult, child) =>
-              setTicketTypes({ adult, child, seatCount: selectedSeats.length })
-            }
+            onTicketTypesChange={selection.changeTicketTypes}
             wheelchairSpaces={wheelchairSpaces}
             wheelchairAvailable={screening.wheelchairSpaces.available}
-            onWheelchairSpacesChange={setWheelchairSpaces}
+            onWheelchairSpacesChange={selection.setWheelchairSpaces}
             onHold={holdSeats}
             submitting={hold.submitting}
             fieldErrors={hold.fieldErrors}
@@ -255,26 +191,9 @@ function ScreeningPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState({ key: null, data: null, loadedAt: null, error: null });
-  const requestKey = `${id}#${attempt}`;
-  const isLoading = result.key !== requestKey;
-  const apiCity = isLoading ? undefined : result.data?.screening.theatre.city;
+  const seatMap = useScreeningSeats(id);
+  const apiCity = seatMap.isLoading ? undefined : seatMap.data?.screening.theatre.city;
   const urlCity = searchParams.get("city");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getScreeningSeats(id, { signal: controller.signal })
-      .then((data) =>
-        setResult({ key: requestKey, data, loadedAt: Date.now(), error: null }),
-      )
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setResult({ key: requestKey, data: null, loadedAt: null, error });
-        }
-      });
-    return () => controller.abort();
-  }, [id, requestKey]);
 
   useEffect(() => {
     if (apiCity && urlCity !== apiCity) {
@@ -282,7 +201,7 @@ function ScreeningPage() {
     }
   }, [apiCity, urlCity, setSearchParams]);
 
-  if (isLoading) {
+  if (seatMap.isLoading) {
     return (
       <div className={CONTAINER_CLASSES}>
         <p role="status" className="sr-only">
@@ -293,9 +212,9 @@ function ScreeningPage() {
     );
   }
 
-  if (result.error) {
+  if (seatMap.error) {
     const isNotFound =
-      result.error instanceof ApiError && NOT_FOUND_CODES.has(result.error.code);
+      seatMap.error instanceof ApiError && NOT_FOUND_CODES.has(seatMap.error.code);
 
     if (isNotFound) {
       return (
@@ -319,7 +238,7 @@ function ScreeningPage() {
         </p>
         <button
           type="button"
-          onClick={() => setAttempt((count) => count + 1)}
+          onClick={seatMap.retry}
           className="rounded-full bg-rio-gold px-6 py-2 font-semibold text-rio-black transition-colors hover:bg-rio-gold-light"
         >
           Try again
@@ -330,9 +249,9 @@ function ScreeningPage() {
 
   return (
     <SeatSelection
-      key={requestKey}
-      initialData={result.data}
-      initialLoadedAt={result.loadedAt}
+      key={seatMap.requestKey}
+      initialData={seatMap.data}
+      initialLoadedAt={seatMap.loadedAt}
     />
   );
 }
