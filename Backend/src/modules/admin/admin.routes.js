@@ -1,6 +1,11 @@
 import { Router } from "express";
 import { requireRole } from "../../middleware/auth.js";
 import {
+  createCashier,
+  listCashiers,
+  updateCashier,
+} from "./adminCashiers.service.js";
+import {
   createMovie,
   getMovie,
   listMovies,
@@ -18,6 +23,18 @@ import {
 const router = Router();
 
 router.use(requireRole("admin"));
+
+router.get("/cashiers", async (_req, res) => {
+  res.status(200).json(await listCashiers());
+});
+
+router.post("/cashiers", async (req, res) => {
+  res.status(201).json(await createCashier(req.body));
+});
+
+router.patch("/cashiers/:id", async (req, res) => {
+  res.status(200).json(await updateCashier(req.params.id, req.body));
+});
 
 router.get("/movies", async (_req, res) => {
   const movies = await listMovies();
