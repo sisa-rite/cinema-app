@@ -19,6 +19,10 @@ import {
   listScreenings,
   updateScreening,
 } from "./adminScreenings.service.js";
+import {
+  getHallSeats,
+  setHallBlockedSeats,
+} from "./adminHalls.service.js";
 
 const router = Router();
 
@@ -59,6 +63,14 @@ router.patch("/movies/:id", async (req, res) => {
 router.get("/halls", async (_req, res) => {
   const halls = await listHalls();
   res.status(200).json(halls);
+});
+
+router.get("/halls/:id/seats", async (req, res) => {
+  res.status(200).json(await getHallSeats(req.params.id));
+});
+
+router.put("/halls/:id/blocked-seats", async (req, res) => {
+  res.status(200).json(await setHallBlockedSeats(req.params.id, req.body));
 });
 
 router.get("/screenings", async (req, res) => {

@@ -18,6 +18,7 @@ import {
   lockBookingForCancellation,
   lockBookingForPayment,
   lockBookingForReservation,
+  lockSeats,
   lockScreening,
   reserveBooking as updateBookingReservation,
 } from "./bookings.db.js";
@@ -278,6 +279,7 @@ async function createBookingRecord({
     try {
       if (userId !== null) await lockCustomer(client, userId);
       if (wheelchairSpaces > 0) await lockScreening(client, screeningId);
+      await lockSeats(client, seatIds);
 
       const expiredBookingIds = await expireExpiredScreeningBookings(
         client,

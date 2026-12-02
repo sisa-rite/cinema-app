@@ -79,6 +79,17 @@ export async function lockScreening(client, screeningId) {
   ]);
 }
 
+export async function lockSeats(client, seatIds) {
+  await client.query(
+    `SELECT id
+     FROM seats
+     WHERE id = ANY($1::integer[])
+     ORDER BY id
+     FOR UPDATE`,
+    [seatIds],
+  );
+}
+
 export async function lockCustomer(client, userId) {
   await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
 }
