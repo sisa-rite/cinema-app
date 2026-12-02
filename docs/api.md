@@ -856,7 +856,41 @@ Unknown fields are ignored. `imdbId` is not editable (seed data only).
 ]
 ```
 
-Sorted by theatre name, then hall name. `seats` = number of seats of type `normal` + `owner`. Halls are read-only in Sprint 3 (hall editing is FR-033, Should).
+Sorted by theatre name, then hall name. `seats` = number of seats of type `normal` + `owner`. Only seat blocking is supported for halls; their layout and wheelchair spaces are fixed.
+
+### Halls — blocked seats (FR-033)
+
+Both endpoints require the admin role and work for halls in either theatre. Hall layouts are fixed: Hall 1 has 100 seats, Hall 2 has 200 seats, and each hall has 10 wheelchair spaces. Admins cannot create halls or change their layout.
+
+`GET /api/admin/halls/:id/seats` returns the hall and all its seats:
+
+```json
+{
+  "hall": {
+    "id": 1,
+    "name": "Hall 1",
+    "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" }
+  },
+  "seats": [
+    { "id": 1, "rowNumber": 1, "seatNumber": 1, "posX": 1, "posY": 1, "type": "owner" },
+    { "id": 2, "rowNumber": 1, "seatNumber": 2, "posX": 2, "posY": 1, "type": "normal" }
+  ]
+}
+```
+
+Seats are sorted by `posY`, then `posX`. `type` is `normal`, `owner` or `blocked`. An invalid id returns `400 INVALID_ID`; an unknown hall returns `404 HALL_NOT_FOUND`.
+
+`PUT /api/admin/halls/:id/blocked-seats` accepts the complete set of blocked seat IDs and returns the same response as the GET endpoint:
+
+```json
+{ "seatIds": [12, 13] }
+```
+
+- IDs must be unique positive integers belonging to this hall. The owner seat (seat 1) cannot be blocked. Invalid input returns `400 VALIDATION_ERROR` with `details.fields.seatIds`.
+- The provided list replaces the blocked set: listed seats become `blocked`, every other blocked seat becomes `normal`; an empty list unblocks all seats. The owner seat never changes.
+- Blocking a seat with a paid ticket, an unexpired hold, or an unexpired reservation for a screening that has not started returns `409 SEATS_HAVE_TICKETS` with `details.seatIds`. Tickets for past screenings do not prevent blocking. Unblocking is always allowed.
+- Expired holds and reservations are cleaned up before the check. Seat locks serialize blocking with booking holds, so a hold cannot slip in during an update.
+- The screening seat map reports blocked seats as `blocked`, booking a blocked seat returns `409 SEATS_UNAVAILABLE`, and `GET /api/admin/halls` counts only `normal` and `owner` seats.
 
 ### Screening object (admin)
 
