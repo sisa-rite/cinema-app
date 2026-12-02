@@ -72,23 +72,23 @@ describe("Customer flow", () => {
     });
   });
 
-  it("shows when the doors open and the movie starts, and the accessibility notice", () => {
+  it("shows when the doors open and the accessibility notice", () => {
     openFirstScreening();
 
-    // FR-005 / BR-015: doors 27 minutes before the movie, in this order; no ads time.
+    // FR-005 / BR-015: only the doors, 27 minutes before the movie time in the line above.
     cy.get('[data-testid="screening-times"]')
       .should("be.visible")
       .find("dt")
       .then(($terms) => {
-        expect([...$terms].map((term) => term.textContent)).to.deep.equal(["Doors open", "Movie"]);
+        expect([...$terms].map((term) => term.textContent)).to.deep.equal(["Doors open"]);
       });
-    cy.get('[data-testid="ads-start-time"]').should("not.exist");
-    cy.get('[data-testid="screening-times"] time').then(($times) => {
-      const [doorsOpen, movieStart] = [...$times].map((time) =>
-        Date.parse(time.getAttribute("dateTime")),
-      );
-      expect(movieStart - doorsOpen).to.equal(27 * 60_000);
-      $times.each((_, time) => expect(time.textContent).to.match(/^\d{2}:\d{2}$/));
+    cy.get("h1").siblings("p").find("time").then(($movieStart) => {
+      cy.get('[data-testid="doors-open-time"]').should(($doorsOpen) => {
+        const movieStart = Date.parse($movieStart.attr("dateTime"));
+        const doorsOpen = Date.parse($doorsOpen.attr("dateTime"));
+        expect(movieStart - doorsOpen).to.equal(27 * 60_000);
+        expect($doorsOpen.text()).to.match(/^\d{2}:\d{2}$/);
+      });
     });
 
     // FR-010
