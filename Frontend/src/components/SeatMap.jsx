@@ -9,6 +9,13 @@ const STATE_LABELS = {
   blocked: "not available",
 };
 
+// mode="admin" (FR-033): the admin toggles seats between normal and blocked in the hall itself.
+const ADMIN_STATE_LABELS = {
+  available: "normal",
+  owner: "owner’s seat",
+  blocked: "blocked",
+};
+
 function tooltipPosition(posX, columns) {
   if (posX <= 2) return "left-0";
   if (posX > columns - 2) return "right-0";
@@ -39,9 +46,21 @@ function Entrance({ gridColumn, align }) {
   );
 }
 
-function SeatMap({ seats, selectedIds, onToggle, hallName, maxSelected = 10, readOnly = false }) {
+function SeatMap({
+  seats,
+  selectedIds = [],
+  onToggle,
+  hallName,
+  maxSelected = 10,
+  readOnly = false,
+  mode = "booking",
+  highlightedIds = [],
+}) {
+  const isAdmin = mode === "admin";
+  const labels = isAdmin ? ADMIN_STATE_LABELS : STATE_LABELS;
   const selected = new Set(selectedIds);
-  const limitReached = !readOnly && selected.size >= maxSelected;
+  const highlighted = new Set(highlightedIds);
+  const limitReached = !readOnly && !isAdmin && selected.size >= maxSelected;
   const columns = Math.max(...seats.map((seat) => seat.posX));
   const rows = Math.max(...seats.map((seat) => seat.posY));
   const rowNumbers = new Map(seats.map((seat) => [seat.posY, seat.rowNumber]));
@@ -101,20 +120,29 @@ function SeatMap({ seats, selectedIds, onToggle, hallName, maxSelected = 10, rea
             const isSelected = selected.has(seat.id);
             const visualState = isSelected ? "selected" : seat.state;
             const isBlockedByLimit = seat.state === "available" && !isSelected && limitReached;
-            const isDisabled = readOnly || seat.state !== "available" || isBlockedByLimit;
+            const isDisabled = isAdmin
+              ? seat.state === "owner"
+              : readOnly || seat.state !== "available" || isBlockedByLimit;
+            const isHighlighted = highlighted.has(seat.id);
+            const ownerTitle = isAdmin ? "The owner’s seat cannot be blocked" : "Reserved for the owner";
 
             return (
               <button
                 key={seat.id}
                 type="button"
-                className="seat seat-row-in relative z-[1] hover:z-10 focus-visible:z-10"
+                className={`seat seat-row-in relative z-[1] hover:z-10 focus-visible:z-10 ${
+                  isHighlighted ? "rounded-md ring-2 ring-red-400 ring-offset-1 ring-offset-rio-black" : ""
+                }`}
                 style={{
                   gridColumn: seat.posX + 2,
                   gridRow: gridRowOf(seat.posY),
                   "--row": seat.posY - 1,
                 }}
-                aria-label={`Row ${seat.rowNumber}, seat ${seat.seatNumber}, ${STATE_LABELS[visualState]}`}
-                title={!readOnly && seat.state === "owner" ? "Reserved for the owner" : undefined}
+                aria-label={`Row ${seat.rowNumber}, seat ${seat.seatNumber}, ${labels[visualState]}${
+                  isHighlighted ? ", has tickets" : ""
+                }`}
+                aria-pressed={isAdmin && !isDisabled ? seat.state === "blocked" : undefined}
+                title={!readOnly && seat.state === "owner" ? ownerTitle : undefined}
                 disabled={isDisabled}
                 aria-disabled={isDisabled || undefined}
                 onClick={() => onToggle(seat.id)}

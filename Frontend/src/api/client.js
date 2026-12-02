@@ -72,6 +72,9 @@ export function apiFor(area) {
     apiPatch(path, body, { signal } = {}) {
       return request(path, area, jsonRequest("PATCH", body, signal));
     },
+    apiPut(path, body, { signal } = {}) {
+      return request(path, area, jsonRequest("PUT", body, signal));
+    },
     apiDelete(path, { signal } = {}) {
       return request(path, area, { method: "DELETE", signal });
     },
