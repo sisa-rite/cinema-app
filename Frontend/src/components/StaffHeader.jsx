@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth.js";
 
-// Staff pages link only within the staff area: no customer site, city switcher or account menu.
-function StaffHeader({ homePath, title, children }) {
-  const { user, logout } = useAuth();
+// Staff pages link only within their own area: no customer site, city switcher or account menu.
+// Shows the session of that area ("cashier" or "admin").
+function StaffHeader({ area, homePath, title, children }) {
+  const { user, logout } = useAuth(area);
 
   return (
     <header className="border-b border-rio-gold/20 bg-rio-black">

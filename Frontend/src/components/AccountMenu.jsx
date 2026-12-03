@@ -111,9 +111,9 @@ function CustomerMenu({ user, logout }) {
   );
 }
 
-// Customer account entry; staff have their own area and never see it.
+// Customer account entry: shows only the customer session, never a staff one.
 function AccountMenu() {
-  const { user, status, logout } = useAuth();
+  const { user, status, logout } = useAuth("customer");
   const { pathname, search } = useLocation();
 
   if (status === "loading") return null;
@@ -128,8 +128,6 @@ function AccountMenu() {
       </Link>
     );
   }
-
-  if (user.role !== "customer") return null;
 
   return <CustomerMenu user={user} logout={logout} />;
 }

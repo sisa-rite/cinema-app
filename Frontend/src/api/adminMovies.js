@@ -1,4 +1,6 @@
-import { apiGet, apiPatch, apiPost } from "./client.js";
+import { apiFor } from "./client.js";
+
+const { apiGet, apiPatch, apiPost } = apiFor("admin");
 
 export function getAdminMovies({ signal } = {}) {
   return apiGet("/api/admin/movies", { signal });

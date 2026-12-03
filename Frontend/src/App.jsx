@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router-dom";
 import AuthProvider from "./auth/AuthProvider.jsx";
-import RequireRole from "./auth/RequireRole.jsx";
+import RequireArea from "./auth/RequireArea.jsx";
 import Layout from "./components/Layout.jsx";
 import AdminLayout from "./components/AdminLayout.jsx";
 import HomePage from "./pages/HomePage.jsx";
@@ -9,6 +9,7 @@ import MovieDetailPage from "./pages/MovieDetailPage.jsx";
 import ScreeningPage from "./pages/ScreeningPage.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
 import StaffLoginPage from "./pages/StaffLoginPage.jsx";
+import StaffLoginLinksPage from "./pages/StaffLoginLinksPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import SignUpPage from "./pages/SignUpPage.jsx";
 import MyBookingsPage from "./pages/MyBookingsPage.jsx";
@@ -17,6 +18,10 @@ import AdminMoviesPage from "./pages/AdminMoviesPage.jsx";
 import AdminMovieFormPage from "./pages/AdminMovieFormPage.jsx";
 import AdminScreeningsPage from "./pages/AdminScreeningsPage.jsx";
 import AdminScreeningFormPage from "./pages/AdminScreeningFormPage.jsx";
+import AdminCashiersPage from "./pages/AdminCashiersPage.jsx";
+import AdminCashierFormPage from "./pages/AdminCashierFormPage.jsx";
+import AdminHallsPage from "./pages/AdminHallsPage.jsx";
+import AdminHallSeatsPage from "./pages/AdminHallSeatsPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 
 const router = createBrowserRouter([
@@ -40,29 +45,32 @@ const router = createBrowserRouter([
           {
             path: "/my-bookings",
             element: (
-              <RequireRole roles={["customer"]} loginPath="/login">
+              <RequireArea area="customer">
                 <MyBookingsPage />
-              </RequireRole>
+              </RequireArea>
             ),
           },
-          { path: "/staff/login", element: <StaffLoginPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },
+      // Staff login pages stand outside the customer layout.
+      { path: "/staff/login", element: <StaffLoginLinksPage /> },
+      { path: "/cashier/login", element: <StaffLoginPage area="cashier" title="Cashier login" /> },
+      { path: "/admin/login", element: <StaffLoginPage area="admin" title="Admin login" /> },
       {
         path: "/cashier",
         element: (
-          <RequireRole roles={["cashier", "admin"]}>
+          <RequireArea area="cashier">
             <CashierPage />
-          </RequireRole>
+          </RequireArea>
         ),
       },
       {
         path: "/admin",
         element: (
-          <RequireRole roles={["admin"]}>
+          <RequireArea area="admin">
             <AdminLayout />
-          </RequireRole>
+          </RequireArea>
         ),
         children: [
           { index: true, element: <Navigate to="screenings" replace /> },
@@ -72,6 +80,11 @@ const router = createBrowserRouter([
           { path: "screenings", element: <AdminScreeningsPage /> },
           { path: "screenings/new", element: <AdminScreeningFormPage /> },
           { path: "screenings/:id", element: <AdminScreeningFormPage /> },
+          { path: "halls", element: <AdminHallsPage /> },
+          { path: "halls/:id", element: <AdminHallSeatsPage /> },
+          { path: "cashiers", element: <AdminCashiersPage /> },
+          { path: "cashiers/new", element: <AdminCashierFormPage /> },
+          { path: "cashiers/:id", element: <AdminCashierFormPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

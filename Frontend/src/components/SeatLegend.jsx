@@ -9,13 +9,13 @@ const LEGEND = [
   { state: "blocked", label: "Not available" },
 ];
 
-function SeatLegend() {
+function SeatLegend({ items = LEGEND }) {
   return (
     <ul
       aria-label="Seat legend"
       className="seat-legend flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-white/80"
     >
-      {LEGEND.map(({ state, label }) => (
+      {items.map(({ state, label }) => (
         <li key={state} className="flex items-center gap-2">
           <span className="h-6 w-6 sm:h-7 sm:w-7">
             <SeatIcon state={state} />

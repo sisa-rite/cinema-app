@@ -1,8 +1,10 @@
 import { useContext } from "react";
 import { AuthContext } from "./AuthContext.js";
 
-export function useAuth() {
+// The session of one area: "customer", "cashier" or "admin".
+export function useAuth(area) {
   const auth = useContext(AuthContext);
   if (!auth) throw new Error("useAuth must be used inside AuthProvider.");
-  return auth;
+  if (!auth[area]) throw new Error(`Unknown auth area "${area}".`);
+  return auth[area];
 }

@@ -1,4 +1,6 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from "./client.js";
+import { apiFor } from "./client.js";
+
+const { apiDelete, apiGet, apiPatch, apiPost } = apiFor("admin");
 
 export function getAdminScreenings({ from, to, theatreId }, { signal } = {}) {
   const params = new URLSearchParams({ from, to });

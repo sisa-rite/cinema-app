@@ -1,5 +1,6 @@
 // Runs against the real backend and database. Movies, screenings and seats
 // are always picked from the UI, so the tests survive reseeding and reruns.
+import { continueAnywayIfLonely } from "../support/customerFlow.js";
 
 const MOVIE_LINKS = 'a[href^="/movies/"]';
 const SHOWTIME_LINKS = 'a[href^="/screenings/"]';
@@ -15,7 +16,7 @@ function withoutAgeRating() {
     req.on("before:response", (res) => {
       res.body.screening.movie.ageRating = null;
     });
-  });
+  }).as("seats");
 }
 
 function openFirstScreening() {
@@ -71,6 +72,33 @@ describe("Customer flow", () => {
     });
   });
 
+  it("shows when the doors open and the accessibility notice", () => {
+    openFirstScreening();
+
+    // FR-005 / BR-015: only the doors, 27 minutes before the movie time in the line above.
+    cy.get('[data-testid="screening-times"]')
+      .should("be.visible")
+      .find("dt")
+      .then(($terms) => {
+        expect([...$terms].map((term) => term.textContent)).to.deep.equal(["Doors open"]);
+      });
+    cy.get("h1").siblings("p").find("time").then(($movieStart) => {
+      cy.get('[data-testid="doors-open-time"]').should(($doorsOpen) => {
+        const movieStart = Date.parse($movieStart.attr("dateTime"));
+        const doorsOpen = Date.parse($doorsOpen.attr("dateTime"));
+        expect(movieStart - doorsOpen).to.equal(27 * 60_000);
+        expect($doorsOpen.text()).to.match(/^\d{2}:\d{2}$/);
+      });
+    });
+
+    // FR-010
+    cy.get('[data-testid="accessibility-notice"]')
+      .should("be.visible")
+      .and("have.attr", "role", "note")
+      .and("contain.text", "not barrier-free")
+      .and("contain.text", "only in the ground row");
+  });
+
   it("holds two seats, pays and shows the confirmation", () => {
     const email = `e2e-${Date.now()}@test.rio`;
     withoutAgeRating();
@@ -86,6 +114,7 @@ describe("Customer flow", () => {
         picked.forEach(({ label }) => cy.get(`[aria-label="${label}"]`).click());
         cy.contains("h2", "Your tickets (2)");
         cy.contains("button", "Continue").click();
+        continueAnywayIfLonely();
         cy.get('input[type="email"]').type(email);
         cy.contains("button", "Hold my seats").click();
 

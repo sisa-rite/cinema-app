@@ -1,4 +1,6 @@
-import { apiGet, apiPost } from "./client.js";
+import { apiFor } from "./client.js";
+
+const { apiGet, apiPost } = apiFor("customer");
 
 export function createBooking({ screeningId, seatIds, childTickets, wheelchairSpaces, email }) {
   return apiPost("/api/bookings", { screeningId, seatIds, childTickets, wheelchairSpaces, email });

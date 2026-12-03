@@ -3,13 +3,15 @@ import StaffHeader from "./StaffHeader.jsx";
 
 const NAV_ITEMS = [
   { to: "/admin/screenings", label: "Screenings" },
+  { to: "/admin/halls", label: "Halls" },
   { to: "/admin/movies", label: "Movies" },
+  { to: "/admin/cashiers", label: "Cashiers" },
 ];
 
 function AdminLayout() {
   return (
     <div className="flex min-h-dvh flex-col">
-      <StaffHeader homePath="/admin" title="Rio Theatres — Admin">
+      <StaffHeader area="admin" homePath="/admin" title="Rio Theatres — Admin">
         <nav aria-label="Admin">
           <ul className="flex gap-2">
             {NAV_ITEMS.map(({ to, label }) => (

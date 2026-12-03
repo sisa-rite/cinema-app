@@ -18,6 +18,13 @@ after(async () => {
       [createdScreeningIds],
     );
     await pool.query(
+      `DELETE FROM payments
+       WHERE booking_id IN (
+         SELECT id FROM bookings WHERE screening_id = ANY($1::integer[])
+       )`,
+      [createdScreeningIds],
+    );
+    await pool.query(
       `DELETE FROM bookings WHERE screening_id = ANY($1::integer[])`,
       [createdScreeningIds],
     );
@@ -118,6 +125,67 @@ async function insertExpiredBookingWithTicket(screeningId, status) {
     [bookings[0].id, screeningId, seats[0].id],
   );
   return reference;
+}
+
+async function insertBookingWithTickets({
+  screeningId,
+  status,
+  seatIds = [],
+  wheelchairTickets = 0,
+  expired = false,
+  payment,
+}) {
+  const reference = `FR035-sales-${randomUUID()}`;
+  const { rows: bookings } = await pool.query(
+    `INSERT INTO bookings
+       (reference, guest_email, screening_id, status,
+        hold_expires_at, payment_deadline, total_price)
+     VALUES (
+       $1, $2, $3, $4,
+       CASE WHEN $4::booking_status = 'held'
+         THEN now() + CASE WHEN $5 THEN INTERVAL '-1 minute'
+                           ELSE INTERVAL '15 minutes' END
+       END,
+       CASE WHEN $4::booking_status = 'reserved'
+         THEN now() + CASE WHEN $5 THEN INTERVAL '-1 minute'
+                           ELSE INTERVAL '15 minutes' END
+       END,
+       $6
+     )
+     RETURNING id`,
+    [
+      reference,
+      `${reference}@example.test`,
+      screeningId,
+      status,
+      expired,
+      payment?.amount ?? 0,
+    ],
+  );
+  const bookingId = bookings[0].id;
+  for (const seatId of seatIds) {
+    await pool.query(
+      `INSERT INTO tickets
+         (booking_id, screening_id, seat_id, ticket_type, price)
+       VALUES ($1, $2, $3, 'adult', 1)`,
+      [bookingId, screeningId, seatId],
+    );
+  }
+  for (let index = 0; index < wheelchairTickets; index += 1) {
+    await pool.query(
+      `INSERT INTO tickets
+         (booking_id, screening_id, is_wheelchair, ticket_type, price)
+       VALUES ($1, $2, true, 'adult', 1)`,
+      [bookingId, screeningId],
+    );
+  }
+  if (payment) {
+    await pool.query(
+      `INSERT INTO payments (booking_id, method, amount, paid_at)
+       VALUES ($1, $2, $3, now())`,
+      [bookingId, payment.method, payment.amount],
+    );
+  }
 }
 
 test(
@@ -226,6 +294,8 @@ test(
         "isPremiere",
         "movie",
         "published",
+        "revenue",
+        "seatsAvailable",
         "startsAt",
         "theatre",
         "ticketsHeld",
@@ -237,12 +307,16 @@ test(
       assert.equal(created.body.ticketsSold, 0);
       assert.equal(created.body.ticketsHeld, 0);
       assert.equal(created.body.ticketsReserved, 0);
+      assert.equal(created.body.seatsAvailable, 99);
+      assert.equal(created.body.revenue, 0);
 
       const details = await request(app)
         .get(`/api/admin/screenings/${created.body.id}`)
         .set("Authorization", `Bearer ${adminToken}`);
       assert.equal(details.status, 200);
       assert.equal(details.body.id, created.body.id);
+      assert.equal(details.body.seatsAvailable, 99);
+      assert.equal(details.body.revenue, 0);
 
       const localDate = helsinkiDate(new Date(created.body.startsAt));
       const list = await request(app)
@@ -252,6 +326,9 @@ test(
         .set("Authorization", `Bearer ${adminToken}`);
       assert.equal(list.status, 200);
       assert.ok(list.body.some(({ id }) => id === created.body.id));
+      const listed = list.body.find(({ id }) => id === created.body.id);
+      assert.equal(listed.seatsAvailable, 99);
+      assert.equal(listed.revenue, 0);
 
       const priceError = await request(app)
         .patch(`/api/admin/screenings/${created.body.id}`)
@@ -282,6 +359,86 @@ test(
         ),
       );
     });
+
+    await t.test(
+      "reports available seats and paid online and cashier revenue",
+      async () => {
+        const created = await recordScreening(
+          await request(app)
+            .post("/api/admin/screenings")
+            .set("Authorization", `Bearer ${adminToken}`)
+            .send(screeningBody(movieId, hallId, futureStartsAt(40))),
+        );
+        assert.equal(created.status, 201);
+
+        const { rows: seats } = await pool.query(
+          `SELECT id
+           FROM seats
+           WHERE hall_id = $1 AND type = 'normal'
+           ORDER BY id
+           LIMIT 21`,
+          [hallId],
+        );
+        assert.equal(seats.length, 21);
+        const seatIds = seats.map(({ id }) => id);
+
+        await insertBookingWithTickets({
+          screeningId: created.body.id,
+          status: "paid",
+          seatIds: seatIds.slice(0, 5),
+          wheelchairTickets: 1,
+          payment: { method: "online", amount: 70.5 },
+        });
+        await insertBookingWithTickets({
+          screeningId: created.body.id,
+          status: "paid",
+          seatIds: seatIds.slice(5, 13),
+          payment: { method: "cashier", amount: 80 },
+        });
+        await insertBookingWithTickets({
+          screeningId: created.body.id,
+          status: "reserved",
+          seatIds: seatIds.slice(13, 17),
+        });
+        await insertBookingWithTickets({
+          screeningId: created.body.id,
+          status: "held",
+          seatIds: seatIds.slice(17, 19),
+        });
+        await insertBookingWithTickets({
+          screeningId: created.body.id,
+          status: "held",
+          seatIds: [seatIds[19]],
+          expired: true,
+        });
+        await insertBookingWithTickets({
+          screeningId: created.body.id,
+          status: "reserved",
+          seatIds: [seatIds[20]],
+          expired: true,
+        });
+
+        const details = await request(app)
+          .get(`/api/admin/screenings/${created.body.id}`)
+          .set("Authorization", `Bearer ${adminToken}`);
+        assert.equal(details.status, 200);
+        assert.equal(details.body.ticketsSold, 14);
+        assert.equal(details.body.ticketsReserved, 4);
+        assert.equal(details.body.ticketsHeld, 2);
+        assert.equal(details.body.seatsAvailable, 80);
+        assert.equal(details.body.revenue, 150.5);
+
+        const localDate = helsinkiDate(new Date(created.body.startsAt));
+        const list = await request(app)
+          .get(`/api/admin/screenings?from=${localDate}&to=${localDate}`)
+          .set("Authorization", `Bearer ${adminToken}`);
+        assert.equal(list.status, 200);
+        const listed = list.body.find(({ id }) => id === created.body.id);
+        assert.ok(listed);
+        assert.equal(listed.seatsAvailable, 80);
+        assert.equal(listed.revenue, 150.5);
+      },
+    );
 
     await t.test("requires a published movie when publishing", async () => {
       const { rows } = await pool.query(

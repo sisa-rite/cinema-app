@@ -1,6 +1,7 @@
 // FR-021 / FR-023: adult and child tickets for the selected seats, and wheelchair
 // spaces without a seat. Prices are read from the seats response, so the tests do
 // not depend on the seeded base price or premiere flag.
+import { continueAnywayIfLonely } from "../support/customerFlow.js";
 
 const AVAILABLE_SEATS = '[data-testid="seat-map"] button[aria-label$=", available"]';
 const step = (label) => cy.get(`button[aria-label="${label}"]`);
@@ -17,7 +18,7 @@ function openScreening() {
       res.body.screening.wheelchairSpaces.available = 10;
       prices = res.body.screening.prices;
     });
-  });
+  }).as("seats");
   cy.visit("/movies?city=oulu");
   cy.get('a[href^="/movies/"]').first().click();
   cy.get('a[href^="/screenings/"]').first().click();
@@ -61,6 +62,7 @@ describe("Ticket types and wheelchair spaces", () => {
       expectTotal(prices.adult + prices.child);
 
       cy.contains("button", "Continue").click();
+      continueAnywayIfLonely();
       cy.get('input[type="email"]').type(email);
       cy.contains("button", "Hold my seats").click();
 

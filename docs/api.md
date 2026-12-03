@@ -1,7 +1,9 @@
 # API — Rio Theatres
 
-Version 5 (Sprint 4, 25 Nov 2026 — TD-004: loyalty discount, OQ-005). This file is the contract between frontend and backend.
+Version 6 (Sprint 5, 29 Nov 2026 — TD-005: reservation limit, cashier, cashier accounts, sales overview). This file is the contract between frontend and backend.
 Change it only by a pull request that both sides review.
+
+Sections written before Sprint 5 use requirement IDs from specification v0.3; from Sprint 5 on, IDs follow the final requirements specification. The numbering will be unified in the final documentation update.
 
 ## Conventions
 
@@ -28,15 +30,18 @@ Change it only by a pull request that both sides review.
 | 400 | `INVALID_CITY` | City is missing or not `oulu` / `tampere` |
 | 401 | `UNAUTHORIZED` | Token missing, invalid or expired |
 | 401 | `INVALID_CREDENTIALS` | Wrong e-mail or password (same message for both) |
-| 403 | `FORBIDDEN` | Logged in, but the role is not allowed |
-| 404 | `MOVIE_NOT_FOUND` / `SCREENING_NOT_FOUND` / `BOOKING_NOT_FOUND` / `NOT_FOUND` | Resource does not exist or is not published |
+| 403 | `FORBIDDEN` | Logged in, but the role is not allowed, or a cashier without a theatre |
+| 404 | `MOVIE_NOT_FOUND` / `SCREENING_NOT_FOUND` / `BOOKING_NOT_FOUND` / `NOT_FOUND` | Resource does not exist or is not published (for a cashier: also when it belongs to another theatre) |
+| 404 | `USER_NOT_FOUND` | Admin changes a cashier account that does not exist or is not a cashier |
 | 409 | `EMAIL_TAKEN` | Registration with an e-mail that already exists |
 | 409 | `SEATS_UNAVAILABLE` | At least one requested seat is held, sold or not bookable; `details.seatIds` lists them |
 | 409 | `SALES_CLOSED` | The screening has already started (BR-007) |
 | 409 | `WHEELCHAIR_SPACES_UNAVAILABLE` | Not enough free wheelchair spaces; `details.available` = how many are left |
 | 409 | `HOLD_EXPIRED` | Paying or reserving a booking whose 15-minute hold has expired |
 | 409 | `RESERVATION_CLOSED` | Reserving less than 2 hours before the screening starts — pay now instead |
-| 409 | `RESERVATION_EXPIRED` | Paying or reserving a reservation after its payment deadline |
+| 409 | `RESERVATION_EXPIRED` | Paying, reserving or marking as paid (cashier) a reservation after its payment deadline |
+| 409 | `RESERVATION_LIMIT` | Reserving would give the customer more than 6 reserved tickets for the screening; `details` = `{ limit, alreadyReserved, requested }` |
+| 409 | `NOT_A_RESERVATION` | Cashier marks a booking as paid that is not a reservation (held, expired, cancelled); `details.status` = the booking's status |
 | 409 | `BOOKING_ALREADY_PAID` | Reserving a booking that is already paid |
 | 409 | `BOOKING_NOT_CANCELLABLE` | Cancelling a paid or expired booking; `details.status` = the booking's status |
 | 409 | `MOVIE_NOT_PUBLISHED` | Publishing a screening of an unpublished movie |
@@ -278,7 +283,7 @@ Booking lifecycle:
 
 ```
 held ──pay──────────────────────────────▶ paid
- │ └─reserve──▶ reserved ──pay──────────▶ paid
+ │ └─reserve──▶ reserved ──pay/cashier──▶ paid
  │                 │  └─deadline passed─▶ expired
  │                 └─cancel─────────────▶ cancelled
  ├─hold passed──────────────────────────▶ expired
@@ -336,7 +341,7 @@ Response `200`: the booking in the same shape as `GET /api/bookings/:reference`:
 }
 ```
 
-Rules (checked in this order, inside ONE transaction, booking loaded with `SELECT … FOR UPDATE`):
+Rules (checked in this order, inside ONE transaction; the transaction first locks the caller's user row (`SELECT id FROM users WHERE id = $1 FOR UPDATE`), then loads the booking with `SELECT … FOR UPDATE`):
 1. Not found, or `user_id` is not the caller's id → `404 BOOKING_NOT_FOUND`. A guest booking (no `user_id`) can never be reserved.
 2. Already `reserved`:
    - `payment_deadline > now()` → `200` with the booking (idempotent, deadline unchanged);
@@ -345,13 +350,36 @@ Rules (checked in this order, inside ONE transaction, booking loaded with `SELEC
 4. Not `held`, or `hold_expires_at <= now()` → `409 HOLD_EXPIRED`.
 5. The screening has started (`starts_at <= now()`) → `409 SALES_CLOSED`.
 6. `now() > starts_at − 2 hours` → `409 RESERVATION_CLOSED`, message `"Reservations close 2 hours before the screening. Pay now instead."` The hold stays valid, so the customer can still pay it.
-7. `UPDATE bookings SET status = 'reserved', payment_deadline = starts_at − interval '2 hours'`. `hold_expires_at` is not changed (kept as history). Response `200`: the booking.
+7. **Reservation limit** (see "Reservation limit — FR-021, FR-022" below): `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT`, message `"You can reserve at most 6 seats per screening. Pay now or call the cinema."`, `details: { "limit": 6, "alreadyReserved": 4, "requested": 3 }`. The hold stays valid, so the customer can still pay it.
+8. `UPDATE bookings SET status = 'reserved', payment_deadline = starts_at − interval '2 hours'`. `hold_expires_at` is not changed (kept as history). Response `200`: the booking.
 - The tickets stay; the seats are now `sold` on the seat map until the reservation is paid, cancelled or expires.
 - `paymentDeadline` is computed by the server from the screening, never sent by the client.
+
+### Reservation limit — FR-021, FR-022 (BR-011)
+
+A customer may hold at most **6 reserved tickets per screening**.
+1. **What counts:** tickets (seats and wheelchair spaces, adult and child) of the customer's bookings (`bookings.user_id`) for the same screening with status `reserved` and `payment_deadline > now()`, excluding the booking being reserved → `alreadyReserved`. The tickets of the booking being reserved → `requested`.
+2. **Check:** `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT` (rule 7 of `/reserve`). Exactly 6 is allowed.
+3. **Concurrency:** `/reserve` locks the user row before the booking row (rules above), so two parallel reservations of the same customer are counted one after the other. This is the same lock order as `POST /api/bookings` (user row first).
+4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) stay limited to 10 tickets per booking. Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
+
+Error response:
+
+```json
+{
+  "error": {
+    "code": "RESERVATION_LIMIT",
+    "message": "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+    "details": { "limit": 6, "alreadyReserved": 4, "requested": 3 }
+  }
+}
+```
 
 ### Paying a reservation
 
 Uses `POST /api/bookings/:reference/pay` (see "Payment", rule 3): a `reserved` booking with `payment_deadline > now()` can be paid; past the deadline → `409 RESERVATION_EXPIRED`. `acceptNoRefund` is still required; the payment row is the same as for a hold (`method 'online'`, `cashier_id` `NULL`).
+
+From Sprint 5 a reservation can also be paid at the box office: the cashier marks it as paid (`POST /api/cashier/bookings/:reference/mark-paid`, see "Cashier"); the payment row then has `method 'cashier'` and `cashier_id` = the cashier.
 
 ### `POST /api/bookings/:reference/cancel`
 
@@ -466,6 +494,7 @@ Response `200`:
 - Logged in as a customer: the e-mail step is skipped or prefilled read-only (account e-mail).
 - Checkout offers "Pay now" and "Reserve and pay later". "Reserve and pay later" is shown only to logged-in customers; a guest sees "Log in to reserve", which leads to the login and back to seat selection (a new hold is created after login — a guest hold cannot be reserved).
 - "Reserve and pay later" is disabled with an explanation when less than 2 hours remain before the screening (`RESERVATION_CLOSED` is the server check).
+- "Reserve and pay later" is also disabled when more than 6 tickets (seats + wheelchair spaces) are selected, with the text "You can reserve at most 6 seats per screening. Pay now or call the cinema." and the theatre's phone number (from `src/config/theatres.js`). On `409 RESERVATION_LIMIT` (earlier reservations of the same screening count too) show the same text and phone number; "Pay now" stays available.
 - After reserving, show the payment deadline in Helsinki time.
 - My bookings shows the deadline in Helsinki time, "Pay now" (goes to payment with `acceptNoRefund`) and "Cancel reservation" (with a confirmation dialog). "Cancel reservation" is shown only for `reserved` bookings.
 
@@ -518,6 +547,254 @@ Protected (any role). Response `200`: `{ "user": { …user object… } }`. Missi
 - `requireRole(...roles)` → runs `requireAuth`, then `403 FORBIDDEN` if the role is not allowed.
 - `requireAuth` checks only the token. A role change or deactivation takes effect at the next login (at most 8 hours); `GET /api/auth/me` always reads the user from the database and returns `401 UNAUTHORIZED` for an inactive user.
 - Frontend stores the token in `localStorage` (simplification: vulnerable to XSS; production would use an httpOnly cookie).
+- Simplification (Sprint 5): because only the token is checked, a deactivated cashier can keep using the `/api/cashier` endpoints with an existing token until it expires (at most 8 hours), and a cashier moved to another theatre keeps the old `theatreId` until the next login. Production would check the user row on every request or keep tokens short-lived.
+
+---
+
+## Roles and access — BR-018 (Sprint 5)
+
+| Role | What it can use |
+|---|---|
+| guest (no token) | Movies, seat map, `POST /api/bookings` with `email`, `GET /api/bookings/:reference?email=…`, `/pay` |
+| `customer` | Everything a guest can, linked to the account; `/reserve`, `/cancel`, `GET /api/me/bookings`, `GET /api/me/loyalty` |
+| `cashier` | Everything a guest can (a cashier token counts as a guest on the customer endpoints); `/api/cashier/*` for the cashier's own theatre only |
+| `admin` | `/api/admin/*` for both theatres, including cashier accounts (`/api/admin/cashiers`); a guest on the customer endpoints; no access to `/api/cashier/*` (`403 FORBIDDEN`) |
+
+- `/api/cashier/*` uses `requireRole('cashier')`; `/api/admin/*` uses `requireRole('admin')`. No token → `401 UNAUTHORIZED`, wrong role → `403 FORBIDDEN`.
+- Cashier endpoints: `GET /api/cashier/bookings`, `POST /api/cashier/bookings/:reference/mark-paid`, `GET /api/cashier/screenings`, `POST /api/cashier/sales`. The seat map for a sale is the public `GET /api/screenings/:id/seats`.
+
+---
+
+## Cashier — FR-027, FR-028, FR-029 (Sprint 5)
+
+The box office in each theatre: find a reservation, mark it as paid when the customer pays at the counter, and sell tickets to walk-in customers. Payment itself happens on the cinema's own payment terminal; the system only records it.
+
+### Common rules (BR-018, OQ-014)
+
+1. All endpoints are under `/api/cashier` and use `requireRole('cashier')`. Admins get `403 FORBIDDEN`; they use the admin area.
+2. A cashier belongs to one theatre: `users.theatre_id`, `theatreId` in the token. A cashier token with `theatreId: null` → `403 FORBIDDEN`.
+3. A cashier only sees and changes bookings and screenings of their own theatre (`screening → hall → theatre_id = req.user.theatreId`). A booking or screening of another theatre is treated as not existing → `404 BOOKING_NOT_FOUND` / `404 SCREENING_NOT_FOUND` (never reveal it exists).
+4. Cashiers cannot cancel reservations or refund tickets (BR-013). A customer who wants to cancel does it in "My bookings".
+
+### `GET /api/cashier/bookings?reference=RIO-M4P8TW` or `?email=anna@example.com` — FR-027
+
+Find bookings at the counter.
+
+Validation (`400 VALIDATION_ERROR`, `details.fields`):
+- Exactly one of `reference` and `email`. Both or neither → the error is on `reference` (`"Give a reference or an e-mail"`).
+- `reference`: compared uppercase after trimming, exact match.
+- `email`: valid e-mail format, max 254 characters; compared case-insensitive and exact with the guest e-mail (`guest_email`) or the account e-mail (`users.email`).
+
+Response `200`:
+
+```json
+{
+  "bookings": [
+    {
+      "id": 18,
+      "reference": "RIO-M4P8TW",
+      "status": "reserved",
+      "screeningId": 57,
+      "email": "anna@example.com",
+      "customerName": "Anna Virtanen",
+      "holdExpiresAt": "2026-11-24T10:15:00.000Z",
+      "paymentDeadline": "2026-11-28T14:00:00.000Z",
+      "paidAt": null,
+      "seats": [
+        { "id": 215, "rowNumber": 5, "seatNumber": 6, "ticketType": "adult", "price": 12.5, "discountNote": null },
+        { "id": 216, "rowNumber": 5, "seatNumber": 7, "ticketType": "child", "price": 6.25, "discountNote": null }
+      ],
+      "wheelchairSpaces": 0,
+      "wheelchairDiscounts": 0,
+      "totalPrice": 18.75,
+      "screening": {
+        "id": 57,
+        "startsAt": "2026-11-28T16:00:00.000Z",
+        "movie": { "id": 3, "title": "Dune: Part Two" },
+        "hall": { "name": "Hall 1" }
+      }
+    },
+    {
+      "id": 23,
+      "reference": "RIO-X2C9HD",
+      "status": "paid",
+      "screeningId": 61,
+      "email": "anna@example.com",
+      "customerName": null,
+      "holdExpiresAt": "2026-11-25T09:40:00.000Z",
+      "paymentDeadline": null,
+      "paidAt": "2026-11-25T09:31:12.000Z",
+      "seats": [
+        { "id": 310, "rowNumber": 8, "seatNumber": 3, "ticketType": "adult", "price": 14.38, "discountNote": null }
+      ],
+      "wheelchairSpaces": 1,
+      "wheelchairDiscounts": 0,
+      "totalPrice": 28.76,
+      "screening": {
+        "id": 61,
+        "startsAt": "2026-11-29T18:00:00.000Z",
+        "movie": { "id": 7, "title": "Wicked: For Good" },
+        "hall": { "name": "Hall 2" }
+      }
+    }
+  ]
+}
+```
+
+Rules:
+- Only bookings of the cashier's theatre and of screenings that have not started (`starts_at > now()`).
+- Included: `reserved` with `payment_deadline > now()`, `paid`, and `held` with `hold_expires_at > now()`. Expired and cancelled bookings, and holds or reservations past their time, are not listed (even before the expiry job runs).
+- A `held` booking is shown read-only: the customer is still in online checkout. The frontend shows no action for it.
+- Sorted by screening `startsAt`, then `reference`; max 20.
+- No match → `200 { "bookings": [] }` (not `404`).
+- Item fields: the same as `GET /api/bookings/:reference` (incl. `paymentDeadline`, `paidAt`, `seats`, `wheelchairSpaces`, `totalPrice`), plus:
+  - `email` — guest e-mail or account e-mail; `null` for a walk-in sale without an e-mail;
+  - `customerName` — `users.name` for an account booking, `null` for guests and walk-in sales;
+  - `screening` — `{ id, startsAt, movie: { id, title }, hall: { name } }`.
+- Frontend: "Mark as paid" is shown only for `reserved` bookings.
+
+### `POST /api/cashier/bookings/:reference/mark-paid` — FR-028 (BR-012)
+
+The customer pays a reservation at the counter. No body (the cashier checks the no-refund rule with the customer in person; no `acceptNoRefund`).
+
+Response `200`: the booking in the same shape as `GET /api/bookings/:reference`, with `status: "paid"` and `paidAt` set:
+
+```json
+{
+  "id": 18,
+  "reference": "RIO-M4P8TW",
+  "status": "paid",
+  "screeningId": 57,
+  "email": "anna@example.com",
+  "holdExpiresAt": "2026-11-24T10:15:00.000Z",
+  "paymentDeadline": "2026-11-28T14:00:00.000Z",
+  "paidAt": "2026-11-27T17:42:05.000Z",
+  "seats": [
+    { "id": 215, "rowNumber": 5, "seatNumber": 6, "ticketType": "adult", "price": 12.5, "discountNote": null },
+    { "id": 216, "rowNumber": 5, "seatNumber": 7, "ticketType": "child", "price": 6.25, "discountNote": null }
+  ],
+  "wheelchairSpaces": 0,
+  "wheelchairDiscounts": 0,
+  "totalPrice": 18.75
+}
+```
+
+Rules (checked in this order, inside ONE transaction; the booking is loaded joined with its screening and hall using `SELECT … FOR UPDATE OF booking`):
+1. Not found, or the screening is not in the cashier's theatre → `404 BOOKING_NOT_FOUND`.
+2. Already `paid` → `200` with the paid booking again (idempotent); no second payment row. Also when it was paid online.
+3. `reserved` with `payment_deadline <= now()` → `409 RESERVATION_EXPIRED` (even before the expiry job runs).
+4. Not `reserved` (`held`, `expired`, `cancelled`) → `409 NOT_A_RESERVATION` with `details.status`, message `"Only reservations can be marked as paid."`. A hold is paid by the customer online; a walk-in customer gets a new sale.
+5. `UPDATE bookings SET status = 'paid'`, then `INSERT INTO payments (booking_id, method, amount, paid_at, cashier_id) VALUES (…, 'cashier', total_price, now(), <caller id>)`. The amount always comes from the database. `payment_deadline` stays as history.
+- The deadline is 2 hours before the start, so a reservation of a started screening is always caught by rule 3.
+- `FOR UPDATE` makes mark-paid, online payment, cancel and the expiry job wait for each other: a reservation is paid once, or expired/cancelled, never both.
+- `paidAt` = `payments.paid_at`.
+
+### `GET /api/cashier/screenings?date=2026-11-28` — FR-029
+
+The screenings the cashier can sell for.
+
+- `date`: optional, `YYYY-MM-DD` in Helsinki time; default = today in Helsinki. Invalid → `400 VALIDATION_ERROR`, `details.fields.date`.
+- Returns published screenings of published movies in the cashier's theatre on that Helsinki day that have not started (`starts_at > now()`), sorted by `startsAt`. A past date returns an empty list.
+
+Response `200`:
+
+```json
+{
+  "screenings": [
+    {
+      "id": 57,
+      "startsAt": "2026-11-28T16:00:00.000Z",
+      "theatreName": "Cinema RIO Oulu",
+      "hallName": "Hall 1",
+      "basePrice": 12.5,
+      "isPremiere": false,
+      "prices": { "adult": 12.5, "child": 6.25 },
+      "movie": { "id": 3, "title": "Dune: Part Two", "ageRating": "K-12" },
+      "hall": { "id": 1, "name": "Hall 1" }
+    }
+  ]
+}
+```
+
+- Item = the screening item of `GET /api/movies/:id` (`id`, `startsAt`, `theatreName`, `hallName`, `basePrice`, `isPremiere`, `prices`) plus `movie` and `hall`.
+- The seat map for a sale is the public `GET /api/screenings/:id/seats` (no cashier version).
+
+### `POST /api/cashier/sales` — FR-029
+
+Walk-in sale: the booking is created and paid at once.
+
+Request:
+
+```json
+{ "screeningId": 57, "seatIds": [220, 221, 222], "childTickets": 1, "wheelchairSpaces": 0, "email": "walkin@example.com" }
+```
+
+Validation (`400 VALIDATION_ERROR`, `details.fields`): as `POST /api/bookings` (`screeningId`, `seatIds`, `wheelchairSpaces`, `childTickets`, 1–10 tickets), except:
+- `email`: OPTIONAL — only when the customer wants to give it, like at a real box office. If given (not `null` or empty), same rules as guest checkout (valid format, max 254 characters, stored lowercase).
+
+Response `201`:
+
+```json
+{
+  "id": 31,
+  "reference": "RIO-H8WQ3N",
+  "status": "paid",
+  "screeningId": 57,
+  "email": "walkin@example.com",
+  "holdExpiresAt": null,
+  "paymentDeadline": null,
+  "paidAt": "2026-11-28T15:21:40.000Z",
+  "seats": [
+    { "id": 220, "rowNumber": 6, "seatNumber": 1, "ticketType": "adult", "price": 12.5, "discountNote": null },
+    { "id": 221, "rowNumber": 6, "seatNumber": 2, "ticketType": "adult", "price": 12.5, "discountNote": null },
+    { "id": 222, "rowNumber": 6, "seatNumber": 3, "ticketType": "child", "price": 6.25, "discountNote": null }
+  ],
+  "wheelchairSpaces": 0,
+  "wheelchairDiscounts": 0,
+  "totalPrice": 31.25
+}
+```
+
+Without an e-mail the response has `"email": null`.
+
+Rules:
+1. Screening not found, not published, of an unpublished movie, or of another theatre → `404 SCREENING_NOT_FOUND`.
+2. `starts_at <= now()` → `409 SALES_CLOSED` — sales close at the start, as online (OQ-012).
+3. Seats, wheelchair spaces, ticket types, max 10 tickets, cleanup of expired holds and reservations, seat locking (unique index, `23505` → `409 SEATS_UNAVAILABLE` with `details.seatIds`), screening row lock for wheelchair spaces (`409 WHEELCHAIR_SPACES_UNAVAILABLE` with `details.available`) and reference generation: exactly as `POST /api/bookings`.
+4. Pricing as `POST /api/bookings` (see "Pricing"), but **no loyalty discount** (no customer account): every `discountNote` is `null`, `wheelchairDiscounts` is `0`.
+5. Created and paid in ONE transaction:
+   - booking: `status = 'paid'`, `user_id = NULL`, `guest_email` = the e-mail or `NULL`, `sold_by_cashier_id` = caller, `hold_expires_at = NULL`, `payment_deadline = NULL`;
+   - tickets as in `POST /api/bookings`;
+   - payment: `method = 'cashier'`, `amount = total_price`, `paid_at = now()`, `cashier_id` = caller.
+   Any error → rollback, nothing is saved.
+- The record of the sale is the payment row (amount, time, cashier) and the booking reference shown to the customer.
+- A sale with an e-mail can also be found by that e-mail (`GET /api/cashier/bookings?email=…`) and read with `GET /api/bookings/:reference?email=…`.
+- The e-mail is stored as `guest_email` only; the sale is never linked to a customer account, so it does not appear in "My bookings" and does not count towards the loyalty discount.
+
+### Schema change — migration `004_cashier_sales.sql` (FR-029 card)
+
+```sql
+ALTER TABLE bookings ADD COLUMN sold_by_cashier_id integer NULL REFERENCES users (id);
+
+ALTER TABLE bookings DROP CONSTRAINT booking_has_owner;
+ALTER TABLE bookings ADD CONSTRAINT booking_has_owner
+  CHECK (user_id IS NOT NULL OR guest_email IS NOT NULL OR sold_by_cashier_id IS NOT NULL);
+```
+
+`sold_by_cashier_id` is not returned by the API.
+
+### Frontend notes
+
+- The cashier area is `/cashier/*`, guarded for role `cashier`; the server is the real check.
+- Times in Helsinki time. Find by reference or e-mail; "Mark as paid" only for `reserved`, with a confirmation dialog that shows `totalPrice`.
+- Sale: date → screening → seat map (public endpoint) → ticket types, optional e-mail → "Sell". The age-rating ID check (FR-010) is done at the counter, no pop-up. Show the `reference` large after the sale.
+
+### Simplifications
+
+- Cashiers cannot cancel reservations or refund tickets.
+- A walk-in sale without an e-mail can only be found by its reference.
+- No receipts, no cash register closing, no link to the payment terminal: the payment row is the only record.
+- Token staleness for deactivated or moved cashiers: see "Token and middleware".
 
 ---
 
@@ -579,7 +856,41 @@ Unknown fields are ignored. `imdbId` is not editable (seed data only).
 ]
 ```
 
-Sorted by theatre name, then hall name. `seats` = number of seats of type `normal` + `owner`. Halls are read-only in Sprint 3 (hall editing is FR-027, Should).
+Sorted by theatre name, then hall name. `seats` = number of seats of type `normal` + `owner`. Only seat blocking is supported for halls; their layout and wheelchair spaces are fixed.
+
+### Halls — blocked seats (FR-033)
+
+Both endpoints require the admin role and work for halls in either theatre. Hall layouts are fixed: Hall 1 has 100 seats, Hall 2 has 200 seats, and each hall has 10 wheelchair spaces. Admins cannot create halls or change their layout.
+
+`GET /api/admin/halls/:id/seats` returns the hall and all its seats:
+
+```json
+{
+  "hall": {
+    "id": 1,
+    "name": "Hall 1",
+    "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" }
+  },
+  "seats": [
+    { "id": 1, "rowNumber": 1, "seatNumber": 1, "posX": 1, "posY": 1, "type": "owner" },
+    { "id": 2, "rowNumber": 1, "seatNumber": 2, "posX": 2, "posY": 1, "type": "normal" }
+  ]
+}
+```
+
+Seats are sorted by `posY`, then `posX`. `type` is `normal`, `owner` or `blocked`. An invalid id returns `400 INVALID_ID`; an unknown hall returns `404 HALL_NOT_FOUND`.
+
+`PUT /api/admin/halls/:id/blocked-seats` accepts the complete set of blocked seat IDs and returns the same response as the GET endpoint:
+
+```json
+{ "seatIds": [12, 13] }
+```
+
+- IDs must be unique positive integers belonging to this hall. The owner seat (seat 1) cannot be blocked. Invalid input returns `400 VALIDATION_ERROR` with `details.fields.seatIds`.
+- The provided list replaces the blocked set: listed seats become `blocked`, every other blocked seat becomes `normal`; an empty list unblocks all seats. The owner seat never changes.
+- Blocking a seat with a paid ticket, an unexpired hold, or an unexpired reservation for a screening that has not started returns `409 SEATS_HAVE_TICKETS` with `details.seatIds`. Tickets for past screenings do not prevent blocking. Unblocking is always allowed.
+- Expired holds and reservations are cleaned up before the check. Seat locks serialize blocking with booking holds, so a hold cannot slip in during an update.
+- The screening seat map reports blocked seats as `blocked`, booking a blocked seat returns `409 SEATS_UNAVAILABLE`, and `GET /api/admin/halls` counts only `normal` and `owner` seats.
 
 ### Screening object (admin)
 
@@ -596,12 +907,17 @@ Sorted by theatre name, then hall name. `seats` = number of seats of type `norma
   "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" },
   "ticketsSold": 14,
   "ticketsHeld": 2,
-  "ticketsReserved": 4
+  "ticketsReserved": 4,
+  "seatsAvailable": 80,
+  "revenue": 175
 }
 ```
 
 - `endsAt` = `startsAt` + movie duration (computed, not stored).
-- `ticketsSold` = tickets of bookings with status `paid`; `ticketsHeld` = tickets of valid holds; `ticketsReserved` = tickets of reservations with `payment_deadline > now()`. Seat 1 (owner) is never counted.
+- `ticketsSold` = tickets of bookings with status `paid`; `ticketsHeld` = tickets of valid holds; `ticketsReserved` = tickets of reservations with `payment_deadline > now()`. Seat 1 (owner) is never counted. Wheelchair spaces are counted (they are tickets).
+- `seatsAvailable` (FR-035, Sprint 5) = the hall's seats of type `normal` (without the owner's seat and blocked seats) minus the seats with a ticket in a paid booking, a valid hold or a reservation with `payment_deadline > now()` — the same rule as `available` on the seat map. Wheelchair spaces are not included, so it is not `seats − ticketsSold − ticketsReserved − ticketsHeld` (in the example, 1 of the 14 sold tickets is a wheelchair space: 99 − 13 − 4 − 2 = 80).
+- `revenue` (FR-035, Sprint 5) = sum of `payments.amount` of the screening's bookings with status `paid`, online and cashier payments together, in euros; `0` when nothing is paid. Held and reserved tickets are not revenue yet.
+- Sales overview (FR-035, OQ-015): the admin screenings list shows `ticketsSold`, `ticketsReserved`, `seatsAvailable` and `revenue` per screening, for both theatres (filter `theatreId`). There is no separate report endpoint.
 
 ### Screenings — FR-012
 
@@ -636,3 +952,60 @@ Rules (after validation):
 5. **Bookings lock the screening:** if the screening has any tickets (held, reserved or paid), it cannot be changed at all — any PATCH, including `published: false` → `409 SCREENING_HAS_BOOKINGS`. Customers who bought a ticket must still find their screening.
 - The admin form shows times in Helsinki time; the frontend converts them to ISO with the zone offset before sending.
 - Simplification: two admins saving overlapping screenings at the exact same moment are not handled (one owner). Production would add a database exclusion constraint.
+- Simplification (FR-035): the sales overview has no totals per day or period and no export; the admin adds up the list if needed.
+
+### Cashier accounts — FR-034 (OQ-014, Sprint 5)
+
+The admin creates and manages cashier accounts. Every cashier belongs to one theatre.
+
+Cashier object:
+
+```json
+{ "id": 12, "name": "Mikko Korhonen", "email": "mikko@riotheatres.fi", "theatreId": 1, "theatreName": "Cinema RIO Oulu", "active": true }
+```
+
+- `GET /api/admin/cashiers` → `200` array of cashier objects (users with role `cashier`, active and inactive), sorted by theatre name, then name:
+
+```json
+[
+  { "id": 12, "name": "Mikko Korhonen", "email": "mikko@riotheatres.fi", "theatreId": 1, "theatreName": "Cinema RIO Oulu", "active": true },
+  { "id": 14, "name": "Sanna Laine", "email": "sanna@riotheatres.fi", "theatreId": 1, "theatreName": "Cinema RIO Oulu", "active": false },
+  { "id": 13, "name": "Elina Mäkelä", "email": "elina@riotheatres.fi", "theatreId": 2, "theatreName": "Cinema RIO Tampere", "active": true }
+]
+```
+
+- `POST /api/admin/cashiers` → `201` cashier object.
+
+```json
+{ "name": "Mikko Korhonen", "email": "mikko@riotheatres.fi", "password": "at-least-8-chars", "theatreId": 1 }
+```
+
+  - The role is always `cashier`; a `role` field is ignored. `active` starts as `true`.
+  - E-mail already used by any user → `409 EMAIL_TAKEN` (also on a `23505` from the unique index).
+  - Password hashed with `bcryptjs`, cost 10, as in register. The password is never returned.
+
+- `PATCH /api/admin/cashiers/:id` → `200` cashier object. Only the fields sent are changed.
+
+```json
+{ "theatreId": 2, "active": false }
+```
+
+  - Invalid id → `400 INVALID_ID`. No user with that id, or the user is not a `cashier` (customers and admins cannot be changed here) → `404 USER_NOT_FOUND`.
+  - `email` cannot be changed (not in the field list; ignored).
+  - Deactivation (`active: false`): the cashier cannot log in any more (`401 INVALID_CREDENTIALS`, same message as a wrong password), and an existing token stops working at the next `GET /api/auth/me` (see "Token and middleware"). `active: true` reactivates the account.
+  - A new `password` or `theatreId` takes effect at the cashier's next login.
+
+Request fields (`400 VALIDATION_ERROR` with `details.fields` when invalid):
+
+| Field | Rule | POST | PATCH |
+|---|---|---|---|
+| `name` | text, 1–100 characters, not only spaces (as register) | required | optional |
+| `email` | valid e-mail, stored lowercase (as register) | required | — |
+| `password` | 8–72 bytes in UTF-8 (as register) | required | optional |
+| `theatreId` | id of an existing theatre; not a positive integer or unknown → error on `theatreId` | required | optional |
+| `active` | boolean | — | optional |
+
+Unknown fields are ignored.
+
+- No delete: cashiers are only deactivated, because `payments.cashier_id` (and `bookings.sold_by_cashier_id`) keep the record of who received the money.
+- Simplification: cashier accounts are deactivated, never deleted. The admin sets the first password and tells it to the cashier; there is no password change by the cashier and no password reset.

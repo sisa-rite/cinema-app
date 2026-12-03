@@ -1,6 +1,6 @@
 import pool from "../../db.js";
 
-export async function findPublishedScreening(id) {
+export async function findPublishedScreening(id, theatreId = null) {
   const { rows } = await pool.query(
     `SELECT s.id, s.hall_id, s.base_price, s.is_premiere,
             s.starts_at <= NOW() AS sales_closed,
@@ -8,8 +8,9 @@ export async function findPublishedScreening(id) {
      FROM screenings AS s
      JOIN movies AS m ON m.id = s.movie_id
      JOIN halls AS h ON h.id = s.hall_id
-     WHERE s.id = $1 AND s.published = true AND m.published = true`,
-    [id],
+     WHERE s.id = $1 AND s.published = true AND m.published = true
+       AND ($2::integer IS NULL OR h.theatre_id = $2)`,
+    [id, theatreId],
   );
   return rows[0] ?? null;
 }
@@ -78,6 +79,17 @@ export async function lockScreening(client, screeningId) {
   ]);
 }
 
+export async function lockSeats(client, seatIds) {
+  await client.query(
+    `SELECT id
+     FROM seats
+     WHERE id = ANY($1::integer[])
+     ORDER BY id
+     FOR UPDATE`,
+    [seatIds],
+  );
+}
+
 export async function lockCustomer(client, userId) {
   await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
 }
@@ -96,6 +108,32 @@ export async function countCustomerTickets(userId, client = pool) {
     [userId],
   );
   return rows[0].tickets_counted;
+}
+
+export async function countReservedTicketsForScreening(
+  client,
+  userId,
+  screeningId,
+  bookingId,
+) {
+  const { rows } = await client.query(
+    `SELECT COUNT(ticket.id)::integer AS already_reserved,
+            (SELECT COUNT(*)::integer
+             FROM tickets
+             WHERE booking_id = $3) AS requested
+     FROM bookings AS booking
+     JOIN tickets AS ticket ON ticket.booking_id = booking.id
+     WHERE booking.user_id = $1
+       AND booking.screening_id = $2
+       AND booking.id <> $3
+       AND booking.status = 'reserved'
+       AND booking.payment_deadline > NOW()`,
+    [userId, screeningId, bookingId],
+  );
+  return {
+    alreadyReserved: rows[0].already_reserved,
+    requested: rows[0].requested,
+  };
 }
 
 export async function countTakenWheelchairSpaces(client, screeningId) {
@@ -122,15 +160,23 @@ export async function insertBooking(
   email,
   totalPrice,
   reference,
+  cashierId = null,
 ) {
   const { rows } = await client.query(
     `INSERT INTO bookings
        (reference, user_id, guest_email, screening_id, status,
-        hold_expires_at, total_price)
-     VALUES ($1, $2, $3, $4, 'held', NOW() + INTERVAL '15 minutes', $5)
+        hold_expires_at, total_price, sold_by_cashier_id)
+     VALUES (
+       $1, $2, $3, $4,
+       CASE WHEN $6::integer IS NULL THEN 'held'::booking_status
+            ELSE 'paid'::booking_status END,
+       CASE WHEN $6::integer IS NULL
+            THEN NOW() + INTERVAL '15 minutes' END,
+       $5, $6
+     )
      RETURNING id, reference, status, screening_id, guest_email,
                user_id, hold_expires_at, payment_deadline, total_price`,
-    [reference, userId, email, screeningId, totalPrice],
+    [reference, userId, email, screeningId, totalPrice, cashierId],
   );
   return rows[0];
 }
