@@ -73,7 +73,11 @@ function visitAsAdmin(path) {
 
 describe("Admin halls — blocked seats", () => {
   before(() => {
-    cy.intercept("GET", "**/api/admin/halls").as("halls");
+    cy.intercept("GET", "**/api/admin/halls", (req) => {
+      // Earlier specs loaded the halls: without this the browser revalidates and gets an
+      // empty 304 instead of the list.
+      delete req.headers["if-none-match"];
+    }).as("halls");
     cy.visit("/admin/halls");
     logIn("admin@rio.test");
     cy.location("pathname").should("eq", "/admin/halls");

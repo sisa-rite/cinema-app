@@ -172,7 +172,11 @@ describe("Admin sales overview", () => {
   }
 
   it("shows sold, reserved and available seats and the revenue per screening", () => {
-    cy.intercept("GET", "**/api/admin/halls").as("halls");
+    cy.intercept("GET", "**/api/admin/halls", (req) => {
+      // Earlier specs loaded the halls: without this the browser revalidates and gets an
+      // empty 304 instead of the list.
+      delete req.headers["if-none-match"];
+    }).as("halls");
     visitAsAdmin(salesListUrl);
     // The theatre filter is built from the halls, so they have arrived once it shows Oulu.
     cy.contains("fieldset label", "Oulu");
