@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   deleteScreening,
@@ -43,6 +43,14 @@ const ACTION_CLASSES =
   "rounded-full border border-rio-gold/50 px-3 py-1 text-sm font-semibold text-rio-gold-light transition-colors hover:border-rio-gold hover:text-rio-gold disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-rio-gold/50 disabled:hover:text-rio-gold-light";
 const TEXT_LINK_CLASSES =
   "rounded-sm font-semibold text-rio-gold underline-offset-4 hover:underline";
+
+// FR-035: the sales overview of each screening, in the table and on the mobile cards.
+const SALES_COLUMNS = [
+  { label: "Sold", value: (screening) => screening.ticketsSold },
+  { label: "Reserved", value: (screening) => screening.ticketsReserved },
+  { label: "Available", value: (screening) => screening.seatsAvailable },
+  { label: "Revenue", value: (screening) => formatPrice(screening.revenue) },
+];
 
 function parseFrom(value) {
   return DAY_KEY_PATTERN.test(value ?? "") ? value : todayKey();
@@ -138,7 +146,7 @@ function Actions({ screening, status, listSearch, onToggle, onDelete }) {
 
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap gap-2 lg:justify-end">
+      <div className="flex flex-wrap gap-2 xl:justify-end">
         <Link
           to={`/admin/screenings/${screening.id}`}
           state={{ listSearch }}
@@ -174,14 +182,14 @@ function Actions({ screening, status, listSearch, onToggle, onDelete }) {
           Delete
         </button>
       </div>
-      {locked && <p className="text-sm text-white/70 lg:text-right">{LOCKED_ROW_MESSAGE}</p>}
+      {locked && <p className="text-sm text-white/70 xl:text-right">{LOCKED_ROW_MESSAGE}</p>}
     </div>
   );
 }
 
 function DayTable({ screenings, rowStatus, actionProps }) {
   return (
-    <table className="hidden w-full text-left text-sm lg:table">
+    <table className="hidden w-full text-left text-sm xl:table">
       <thead className="text-xs tracking-wide text-white/60 uppercase">
         <tr>
           <th scope="col" className="py-2 pr-4 font-semibold">Time</th>
@@ -190,6 +198,11 @@ function DayTable({ screenings, rowStatus, actionProps }) {
           <th scope="col" className="py-2 pr-4 text-right font-semibold">Price</th>
           <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
           <th scope="col" className="py-2 pr-4 font-semibold">Tickets</th>
+          {SALES_COLUMNS.map(({ label }) => (
+            <th key={label} scope="col" className="py-2 pr-4 text-right font-semibold">
+              {label}
+            </th>
+          ))}
           <th scope="col" className="py-2 font-semibold">
             <span className="sr-only">Actions</span>
           </th>
@@ -213,6 +226,15 @@ function DayTable({ screenings, rowStatus, actionProps }) {
               <StatusBadges screening={screening} />
             </td>
             <td className="py-3 pr-4 whitespace-nowrap text-white/75">{formatTickets(screening)}</td>
+            {SALES_COLUMNS.map(({ label, value }) => (
+              <td
+                key={label}
+                data-testid={`sales-${label.toLowerCase()}`}
+                className="py-3 pr-4 text-right whitespace-nowrap text-white/75 tabular-nums"
+              >
+                {value(screening)}
+              </td>
+            ))}
             <td className="py-3">
               <Actions screening={screening} status={rowStatus[screening.id]} {...actionProps} />
             </td>
@@ -225,7 +247,7 @@ function DayTable({ screenings, rowStatus, actionProps }) {
 
 function DayCards({ screenings, rowStatus, actionProps }) {
   return (
-    <ul className="space-y-3 lg:hidden">
+    <ul className="space-y-3 xl:hidden">
       {screenings.map((screening) => (
         <li
           key={screening.id}
@@ -244,6 +266,16 @@ function DayCards({ screenings, rowStatus, actionProps }) {
             <StatusBadges screening={screening} />
             <span>{formatTickets(screening)}</span>
           </div>
+          <p data-testid="sales-summary" className="text-sm text-white/75 tabular-nums">
+            {SALES_COLUMNS.map(({ label, value }, index) => (
+              <Fragment key={label}>
+                {index > 0 && " · "}
+                <span className="whitespace-nowrap">
+                  {label} {value(screening)}
+                </span>
+              </Fragment>
+            ))}
+          </p>
           <Actions screening={screening} status={rowStatus[screening.id]} {...actionProps} />
           <RowMessage status={rowStatus[screening.id]} />
         </li>
