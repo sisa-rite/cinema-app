@@ -168,6 +168,51 @@ describe("Cashier sales", () => {
     });
   });
 
+  it("sells more than 10 seats in one sale", () => {
+    findSaleScreening().then((screening) => {
+      openSale(screening);
+      lastResponse("@seats").its("response.body.screening.prices").then((prices) => {
+        selectSeats(12);
+        cy.contains("h2", "Tickets (12)");
+        cy.get(AVAILABLE_SEATS).first().should("be.enabled");
+        cy.get('[data-testid="reservation-limit-notice"]').should("not.exist");
+        continueToCheckout();
+        sell(prices.adult * 12);
+
+        cy.wait("@sale").then(({ request, response }) => {
+          expect(request.body.seatIds).to.have.length(12);
+          expect(response.statusCode).to.eq(201);
+          cy.get('[data-testid="sale-result"]').contains("h2", "Sale completed");
+        });
+      });
+    });
+  });
+
+  it("selects every available seat with Sell all tickets and clears them again", () => {
+    findSaleScreening().then((screening) => {
+      openSale(screening);
+      lastResponse("@seats").its("response.body.seats").then((seats) => {
+        const available = seats.filter((seat) => seat.state === "available").length;
+
+        cy.contains("label", "Sell all tickets").find('input[type="checkbox"]').as("sellAll");
+        cy.get("@sellAll").should("not.be.checked").check();
+        cy.contains("h2", `Tickets (${available})`);
+        cy.get(AVAILABLE_SEATS).should("not.exist");
+        cy.get('[data-testid="adult-tickets-count"]').should("have.text", String(available));
+        // Only the first 18 seats are listed, then "…".
+        cy.get('[aria-labelledby="sale-summary-title"] ul li').should("have.length", 19);
+        cy.get('[data-testid="more-seats"]')
+          .should("contain", "…")
+          .and("contain", `and ${available - 18} more seats`);
+
+        // Deselecting one seat unticks the box; unticking it clears the selection.
+        cy.get('[data-testid="seat-map"] button[aria-label$=", selected"]').first().click();
+        cy.get("@sellAll").should("not.be.checked").check().should("be.checked").uncheck();
+        cy.contains("No seats selected yet.");
+      });
+    });
+  });
+
   it("finds a sale with an e-mail in the Find booking tab", () => {
     const email = uniqueEmail();
     findSaleScreening().then((screening) => {

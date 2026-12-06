@@ -26,31 +26,34 @@ export function totalPrice(prices) {
   return toEuros(prices.reduce((cents, price) => cents + Math.round(price * 100), 0));
 }
 
+// Every position divisible by 10 among the booking's tickets is a discount.
+export function loyaltyDiscountCount(ticketsSoFar, ticketCount) {
+  return Math.floor((ticketsSoFar + ticketCount) / 10) - Math.floor(ticketsSoFar / 10);
+}
+
 // `tickets` are priced with ticketPrices(); `prices` is that result for the screening.
 // The discounted price is the unrounded normal price × 50 %, rounded once: the child price.
+// Discounts go to adult seats (by row and seat), then adult wheelchair spaces; child
+// tickets count toward the positions but never get a discount.
 export function applyLoyaltyDiscount({ ticketsSoFar, tickets, prices }) {
   const pricedTickets = tickets.map((ticket) => ({ ...ticket, discountNote: null }));
-  const hasDiscountPosition = tickets.some(
-    (_, index) => (ticketsSoFar + index + 1) % 10 === 0,
-  );
-  if (!hasDiscountPosition) return pricedTickets;
+  const discounts = loyaltyDiscountCount(ticketsSoFar, tickets.length);
+  if (discounts === 0) return pricedTickets;
 
-  const firstAdultSeat = pricedTickets
+  const adultSeats = pricedTickets
     .filter((ticket) => ticket.ticketType === "adult" && !ticket.isWheelchair)
     .sort(
       (left, right) =>
         left.rowNumber - right.rowNumber ||
         left.seatNumber - right.seatNumber,
-    )[0];
-  const discountedTicket =
-    firstAdultSeat ??
-    pricedTickets.find(
-      (ticket) => ticket.ticketType === "adult" && ticket.isWheelchair,
     );
+  const adultWheelchairs = pricedTickets.filter(
+    (ticket) => ticket.ticketType === "adult" && ticket.isWheelchair,
+  );
 
-  if (discountedTicket) {
-    discountedTicket.price = prices.child;
-    discountedTicket.discountNote = LOYALTY_DISCOUNT_NOTE;
+  for (const ticket of [...adultSeats, ...adultWheelchairs].slice(0, discounts)) {
+    ticket.price = prices.child;
+    ticket.discountNote = LOYALTY_DISCOUNT_NOTE;
   }
 
   return pricedTickets;
