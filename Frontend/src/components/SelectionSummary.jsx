@@ -127,9 +127,10 @@ function SelectionSummary({
         disabled={submitting}
         seatError={fieldErrors.seatIds}
         loyaltyDiscounts={discounts?.applied ?? 0}
+        seatNotice={
+          accountEmail && ticketCount > RESERVATION_LIMIT ? <ReservationLimitNotice theatre={theatre} /> : null
+        }
       />
-
-      {accountEmail && ticketCount > RESERVATION_LIMIT && <ReservationLimitNotice theatre={theatre} />}
 
       {loyalty && (
         <p role="status" data-testid="loyalty-hint" className="text-xs text-rio-gold-light">

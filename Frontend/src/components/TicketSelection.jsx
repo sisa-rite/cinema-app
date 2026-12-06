@@ -24,6 +24,7 @@ function TicketSelection({
   disabled = false,
   seatError = null,
   loyaltyDiscounts = 0,
+  seatNotice = null,
 }) {
   const ticketCount = seats.length + wheelchairSpaces;
   const unassignedSeats = seats.length - ticketTypes.adult - ticketTypes.child;
@@ -64,6 +65,7 @@ function TicketSelection({
         </ul>
       )}
       {seatError && <p className="text-sm text-red-300">{seatError}</p>}
+      {seatNotice}
 
       <div className="space-y-3 border-t border-rio-gold/20 pt-3">
         <TicketCounter

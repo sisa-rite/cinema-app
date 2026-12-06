@@ -304,6 +304,8 @@ describe("Reservations", () => {
           .contains("a", TAMPERE_PHONE)
           .should("have.attr", "href", "tel:+358226417520");
         cy.get(`${NOTICE} svg`).should("have.attr", "aria-hidden", "true");
+        // Right under the selected seats, above the ticket type counters.
+        cy.get('[aria-labelledby="selection-summary-title"] ul').next().should("match", NOTICE);
       };
 
       holdSeat(id, { count: 7, onSelected }).then(({ hold }) => {
