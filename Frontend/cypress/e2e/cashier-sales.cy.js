@@ -199,6 +199,11 @@ describe("Cashier sales", () => {
         cy.contains("h2", `Tickets (${available})`);
         cy.get(AVAILABLE_SEATS).should("not.exist");
         cy.get('[data-testid="adult-tickets-count"]').should("have.text", String(available));
+        // Only the first 18 seats are listed, then "…".
+        cy.get('[aria-labelledby="sale-summary-title"] ul li').should("have.length", 19);
+        cy.get('[data-testid="more-seats"]')
+          .should("contain", "…")
+          .and("contain", `and ${available - 18} more seats`);
 
         // Deselecting one seat unticks the box; unticking it clears the selection.
         cy.get('[data-testid="seat-map"] button[aria-label$=", selected"]').first().click();

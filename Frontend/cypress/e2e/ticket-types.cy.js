@@ -90,6 +90,15 @@ describe("Ticket types and wheelchair spaces", () => {
       cy.contains("One order can have up to").should("not.exist");
       // A guest sees no reservation notice, whatever the number of tickets.
       cy.get('[data-testid="reservation-limit-notice"]').should("not.exist");
+
+      // 18 seats are all listed; from the 19th seat on, the first 18 and "…".
+      selectSeats(10);
+      cy.contains("h2", "Your tickets (22)");
+      cy.get('[aria-labelledby="selection-summary-title"] ul li').should("have.length", 18);
+      cy.get('[data-testid="more-seats"]').should("not.exist");
+      selectSeats(1);
+      cy.get('[aria-labelledby="selection-summary-title"] ul li').should("have.length", 19);
+      cy.get('[data-testid="more-seats"]').should("contain", "…").and("contain", "and 1 more seat");
     });
   });
 });

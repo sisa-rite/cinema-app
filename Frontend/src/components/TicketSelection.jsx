@@ -3,6 +3,11 @@ import { seatLabel } from "../utils/seats.js";
 import { ticketsTotal } from "../utils/tickets.js";
 import TicketCounter from "./TicketCounter.jsx";
 
+// A whole hall would fill the summary, so only the first seats are listed.
+const MAX_LISTED_SEATS = 18;
+const CHIP_CLASSES =
+  "rounded-full border border-rio-gold/50 px-3 py-1 text-xs font-semibold text-rio-gold-light";
+
 // Selected seats, the adult/child split, wheelchair spaces and the total; shared by the
 // customer's SelectionSummary and the cashier sale. A fragment, so it takes the parent's spacing.
 function TicketSelection({
@@ -22,6 +27,8 @@ function TicketSelection({
 }) {
   const ticketCount = seats.length + wheelchairSpaces;
   const unassignedSeats = seats.length - ticketTypes.adult - ticketTypes.child;
+  const listedSeats = seats.slice(0, MAX_LISTED_SEATS);
+  const hiddenSeats = seats.length - listedSeats.length;
 
   return (
     <>
@@ -41,14 +48,19 @@ function TicketSelection({
         <p className="text-sm text-white/70">No seats selected yet.</p>
       ) : (
         <ul className="flex max-h-16 flex-wrap gap-2 overflow-y-auto lg:max-h-none">
-          {seats.map((seat) => (
-            <li
-              key={seat.id}
-              className="rounded-full border border-rio-gold/50 px-3 py-1 text-xs font-semibold text-rio-gold-light"
-            >
+          {listedSeats.map((seat) => (
+            <li key={seat.id} className={CHIP_CLASSES}>
               {seatLabel(seat)}
             </li>
           ))}
+          {hiddenSeats > 0 && (
+            <li data-testid="more-seats" className={CHIP_CLASSES}>
+              <span aria-hidden="true">…</span>
+              <span className="sr-only">
+                and {hiddenSeats} more {hiddenSeats === 1 ? "seat" : "seats"}
+              </span>
+            </li>
+          )}
         </ul>
       )}
       {seatError && <p className="text-sm text-red-300">{seatError}</p>}
