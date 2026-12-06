@@ -40,6 +40,14 @@ export function useSeatSelection(initialData, initialLoadedAt) {
     });
   }
 
+  // The cashier's "Sell all tickets": every available seat, or none.
+  function selectAllSeats(selectAll) {
+    const ids = selectAll
+      ? seats.filter((seat) => seat.state === "available").map((seat) => seat.id)
+      : [];
+    setSelection({ ids, dropped: false });
+  }
+
   function changeTicketTypes(adult, child) {
     setTicketTypes({ adult, child, seatCount: selectedSeats.length });
   }
@@ -96,6 +104,7 @@ export function useSeatSelection(initialData, initialLoadedAt) {
     setWheelchairSpaces,
     limitWheelchairSpaces,
     toggleSeat,
+    selectAllSeats,
     dropSeats,
     refreshSeats,
     refreshing: refreshStatus === "loading",

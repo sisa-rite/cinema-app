@@ -188,6 +188,26 @@ describe("Cashier sales", () => {
     });
   });
 
+  it("selects every available seat with Sell all tickets and clears them again", () => {
+    findSaleScreening().then((screening) => {
+      openSale(screening);
+      lastResponse("@seats").its("response.body.seats").then((seats) => {
+        const available = seats.filter((seat) => seat.state === "available").length;
+
+        cy.contains("label", "Sell all tickets").find('input[type="checkbox"]').as("sellAll");
+        cy.get("@sellAll").should("not.be.checked").check();
+        cy.contains("h2", `Tickets (${available})`);
+        cy.get(AVAILABLE_SEATS).should("not.exist");
+        cy.get('[data-testid="adult-tickets-count"]').should("have.text", String(available));
+
+        // Deselecting one seat unticks the box; unticking it clears the selection.
+        cy.get('[data-testid="seat-map"] button[aria-label$=", selected"]').first().click();
+        cy.get("@sellAll").should("not.be.checked").check().should("be.checked").uncheck();
+        cy.contains("No seats selected yet.");
+      });
+    });
+  });
+
   it("finds a sale with an e-mail in the Find booking tab", () => {
     const email = uniqueEmail();
     findSaleScreening().then((screening) => {
