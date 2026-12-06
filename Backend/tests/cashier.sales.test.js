@@ -488,7 +488,7 @@ test(
 );
 
 test(
-  "cashier sale validates scope, start time, seats, ticket limits, and wheelchair capacity",
+  "cashier sale validates scope, start time, seats, ticket count, and wheelchair capacity",
   { skip: !hasDatabase },
   async () => {
     const ownScreening = await createScreening();
@@ -525,14 +525,13 @@ test(
     assert.equal(closed.status, 409);
     assert.equal(closed.body.error.code, "SALES_CLOSED");
 
-    const elevenSeats = await findSeats(ownScreening.id, 11);
-    const tooManyTickets = await postCashierSale({
+    const noTickets = await postCashierSale({
       screeningId: ownScreening.id,
-      seatIds: elevenSeats,
+      seatIds: [],
     });
-    assert.equal(tooManyTickets.status, 400);
-    assert.equal(tooManyTickets.body.error.code, "VALIDATION_ERROR");
-    assert.ok(tooManyTickets.body.error.details.fields.seatIds);
+    assert.equal(noTickets.status, 400);
+    assert.equal(noTickets.body.error.code, "VALIDATION_ERROR");
+    assert.ok(noTickets.body.error.details.fields.seatIds);
 
     const invalidEmail = await postCashierSale({
       screeningId: ownScreening.id,
@@ -582,6 +581,20 @@ test(
     assert.equal(taken.status, 409);
     assert.equal(taken.body.error.code, "SEATS_UNAVAILABLE");
     assert.deepEqual(taken.body.error.details.seatIds, [heldSeat]);
+  },
+);
+
+test(
+  "cashier sale has no ticket limit",
+  { skip: !hasDatabase },
+  async () => {
+    const screening = await createScreening();
+    const seatIds = await findSeats(screening.id, 30);
+    const sale = await postCashierSale({ screeningId: screening.id, seatIds });
+
+    assert.equal(sale.status, 201);
+    createdReferences.push(sale.body.reference);
+    assert.equal(sale.body.seats.length, 30);
   },
 );
 

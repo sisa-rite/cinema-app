@@ -75,12 +75,8 @@ test(
       { body: { seatIds: [1, 2], childTickets: 3 }, field: "childTickets" },
       { body: { seatIds: [1], childTickets: -1 }, field: "childTickets" },
       { body: { seatIds: [1], childTickets: 0.5 }, field: "childTickets" },
-      { body: { seatIds: [], wheelchairSpaces: 11 }, field: "wheelchairSpaces" },
+      { body: { seatIds: [], wheelchairSpaces: -1 }, field: "wheelchairSpaces" },
       { body: { seatIds: [1], wheelchairSpaces: "2" }, field: "wheelchairSpaces" },
-      {
-        body: { seatIds: [1, 2, 3, 4, 5, 6, 7, 8], wheelchairSpaces: 3 },
-        field: "seatIds",
-      },
       { body: { seatIds: [], wheelchairSpaces: 0 }, field: "seatIds" },
     ];
 

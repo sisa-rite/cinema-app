@@ -3,8 +3,11 @@ import { getMyLoyalty } from "../api/me.js";
 import { useAuth } from "../auth/useAuth.js";
 import { requiresAgeCheck } from "../utils/ageRating.js";
 import { useLonelySeatCheck } from "../hooks/useLonelySeatCheck.js";
+import { RESERVATION_LIMIT } from "../utils/reservations.js";
+import { loyaltyDiscounts } from "../utils/tickets.js";
 import AgeRatingDialog from "./AgeRatingDialog.jsx";
 import LonelySeatDialog from "./LonelySeatDialog.jsx";
+import ReservationLimitNotice from "./ReservationLimitNotice.jsx";
 import TicketSelection from "./TicketSelection.jsx";
 
 const GOLD_BUTTON_CLASSES =
@@ -12,41 +15,42 @@ const GOLD_BUTTON_CLASSES =
 const TEXT_BUTTON_CLASSES =
   "rounded-sm text-sm font-semibold text-rio-gold underline-offset-4 hover:underline";
 
-// Hint only (OQ-005): the price from the hold is the real one, so the total is not changed here.
-function loyaltyHintText(ticketsUntilDiscount, ticketCount, adultTickets, wheelchairSpaces) {
-  if (ticketCount >= ticketsUntilDiscount) {
+// OQ-005: the total includes the discounts the backend will give; the hold's price is the real one.
+function loyaltyHintText(ticketsUntilDiscount, discounts) {
+  if (discounts.applied > 1) {
+    return `${discounts.applied} tickets in this order get 50 % off (every 10th ticket). The total includes the discount.`;
+  }
+  if (discounts.applied === 1) {
+    return "One ticket in this order gets 50 % off (every 10th ticket). The total includes the discount.";
+  }
+  if (discounts.positions > 0) {
     // Child tickets count toward the position but never get the discount.
-    return adultTickets > 0 || wheelchairSpaces > 0
-      ? "One ticket in this order gets 50 % off (every 10th ticket). The final price is shown after you continue."
-      : "Child tickets don't get the 10th-ticket discount — add an adult ticket to use it.";
+    return "Child tickets don't get the 10th-ticket discount — add an adult ticket to use it.";
   }
   return ticketsUntilDiscount === 1
     ? "Your next ticket is 50 % off"
     : `${ticketsUntilDiscount} more tickets until 50 % off`;
 }
 
-function LoyaltyHint({ ticketCount, adultTickets, wheelchairSpaces }) {
+// Only for customers; a guest or a failed request has no loyalty and no hint.
+function useLoyalty(enabled) {
   const [loyalty, setLoyalty] = useState(null);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     const controller = new AbortController();
-    // A failed request only hides the hint.
     getMyLoyalty({ signal: controller.signal }).then(setLoyalty, () => {});
     return () => controller.abort();
-  }, []);
+  }, [enabled]);
 
-  if (!loyalty) return null;
-  return (
-    <p role="status" data-testid="loyalty-hint" className="text-xs text-rio-gold-light">
-      {loyaltyHintText(loyalty.ticketsUntilDiscount, ticketCount, adultTickets, wheelchairSpaces)}
-    </p>
-  );
+  return enabled ? loyalty : null;
 }
 
 function SelectionSummary({
   screeningId,
   movieTitle,
   ageRating = null,
+  theatre = null,
   seats,
   lonelySeats = [],
   prices,
@@ -71,6 +75,10 @@ function SelectionSummary({
   const [ageDialogRequest, setAgeDialogRequest] = useState(0);
   // Storing the screening id (not a boolean) makes the confirmation reset for another screening.
   const [ageConfirmedFor, setAgeConfirmedFor] = useState(null);
+  const loyalty = useLoyalty(accountEmail !== null);
+  const discounts = loyalty
+    ? loyaltyDiscounts(loyalty.ticketsUntilDiscount, ticketTypes, wheelchairSpaces)
+    : null;
   const ticketCount = seats.length + wheelchairSpaces;
   const assignedSeats = ticketTypes.adult + ticketTypes.child;
   const unassignedSeats = seats.length - assignedSeats;
@@ -118,14 +126,15 @@ function SelectionSummary({
         onWheelchairSpacesChange={onWheelchairSpacesChange}
         disabled={submitting}
         seatError={fieldErrors.seatIds}
+        loyaltyDiscounts={discounts?.applied ?? 0}
       />
 
-      {accountEmail && (
-        <LoyaltyHint
-          ticketCount={ticketCount}
-          adultTickets={ticketTypes.adult}
-          wheelchairSpaces={wheelchairSpaces}
-        />
+      {accountEmail && ticketCount > RESERVATION_LIMIT && <ReservationLimitNotice theatre={theatre} />}
+
+      {loyalty && (
+        <p role="status" data-testid="loyalty-hint" className="text-xs text-rio-gold-light">
+          {loyaltyHintText(loyalty.ticketsUntilDiscount, discounts)}
+        </p>
       )}
 
       {alert && (

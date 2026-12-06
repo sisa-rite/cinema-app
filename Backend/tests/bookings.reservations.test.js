@@ -236,12 +236,48 @@ test(
     assert.equal(sevenTicketReservation.body.error.code, "RESERVATION_LIMIT");
     assert.equal(
       sevenTicketReservation.body.error.message,
-      "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+      "You can reserve at most 6 seats per screening. Pay now or call the theatre to reserve more.",
     );
     assert.deepEqual(sevenTicketReservation.body.error.details, {
       limit: 6,
       alreadyReserved: 0,
       requested: 7,
+    });
+  },
+);
+
+test(
+  "six reserved tickets block a second reservation of six",
+  { skip: !hasDatabase },
+  async () => {
+    const customer = await registerCustomer();
+    const screening = await createScreening();
+    const firstHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      6,
+    );
+    const secondHold = await createCustomerHoldForTickets(
+      customer,
+      screening.id,
+      6,
+    );
+    assert.equal(firstHold.status, 201);
+    assert.equal(secondHold.status, 201);
+
+    const firstReservation = await reserve(customer, firstHold.body.reference);
+    assert.equal(firstReservation.status, 200);
+
+    const secondReservation = await reserve(
+      customer,
+      secondHold.body.reference,
+    );
+    assert.equal(secondReservation.status, 409);
+    assert.equal(secondReservation.body.error.code, "RESERVATION_LIMIT");
+    assert.deepEqual(secondReservation.body.error.details, {
+      limit: 6,
+      alreadyReserved: 6,
+      requested: 6,
     });
   },
 );

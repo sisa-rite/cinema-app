@@ -1,6 +1,6 @@
 import { formatPrice } from "../utils/format.js";
 import { seatLabel } from "../utils/seats.js";
-import { MAX_TICKETS, ticketsTotal } from "../utils/tickets.js";
+import { ticketsTotal } from "../utils/tickets.js";
 import TicketCounter from "./TicketCounter.jsx";
 
 // Selected seats, the adult/child split, wheelchair spaces and the total; shared by the
@@ -18,10 +18,10 @@ function TicketSelection({
   onWheelchairSpacesChange,
   disabled = false,
   seatError = null,
+  loyaltyDiscounts = 0,
 }) {
   const ticketCount = seats.length + wheelchairSpaces;
   const unassignedSeats = seats.length - ticketTypes.adult - ticketTypes.child;
-  const wheelchairMax = Math.min(wheelchairAvailable, MAX_TICKETS - seats.length);
 
   return (
     <>
@@ -32,7 +32,7 @@ function TicketSelection({
         <p className="text-right">
           <span className="sr-only">Total: </span>
           <span data-testid="selection-total" className="text-lg font-semibold text-rio-gold-light">
-            {formatPrice(ticketsTotal(prices, ticketTypes, wheelchairSpaces))}
+            {formatPrice(ticketsTotal(prices, ticketTypes, wheelchairSpaces, loyaltyDiscounts))}
           </span>
         </p>
       </div>
@@ -88,14 +88,10 @@ function TicketSelection({
           value={wheelchairSpaces}
           onChange={onWheelchairSpacesChange}
           canDecrement={!disabled && wheelchairSpaces > 0}
-          canIncrement={!disabled && wheelchairSpaces < wheelchairMax}
+          canIncrement={!disabled && wheelchairSpaces < wheelchairAvailable}
         />
-        {wheelchairAvailable === 0 ? (
+        {wheelchairAvailable === 0 && (
           <p className="text-xs text-white/60">No wheelchair spaces are left for this screening.</p>
-        ) : (
-          ticketCount >= MAX_TICKETS && (
-            <p className="text-xs text-white/60">One order can have up to {MAX_TICKETS} tickets.</p>
-          )
         )}
       </div>
     </>

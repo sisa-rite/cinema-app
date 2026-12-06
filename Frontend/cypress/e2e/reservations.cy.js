@@ -2,7 +2,7 @@
 // database; only two states that cannot be created from the browser are stubbed (see below).
 import { formatDayLabel, formatTime } from "../../src/utils/format.js";
 import { signUp, uniqueEmail } from "../support/customerAccount.js";
-import { payHold } from "../support/customerFlow.js";
+import { AVAILABLE_SEATS, payHold } from "../support/customerFlow.js";
 import {
   cancelWithToken,
   customerToken,
@@ -13,6 +13,9 @@ import {
 
 const HOUR = 60 * 60 * 1000;
 const OULU_PHONE = "+358 8 5542 3890";
+const TAMPERE_PHONE = "+358 2 2641 7520";
+const LIMIT_TEXT = "Want to reserve more than 6 seats? Pay right away";
+const NOTICE = '[data-testid="reservation-limit-notice"]';
 
 function deadlineFor(startsAt) {
   return new Date(Date.parse(startsAt) - 2 * HOUR).toISOString();
@@ -284,25 +287,56 @@ describe("Reservations", () => {
       });
     });
   });
-  it("disables reserving more than 6 tickets and shows the theatre's phone number", () => {
-    findReservableScreening().then(({ id, apiOrigin }) => {
+  it("tells a customer with 7 seats to pay right away or call the screening's theatre", () => {
+    findReservableScreening("tampere").then(({ id }) => {
       signUp("Group Customer", uniqueEmail());
       cy.location("pathname").should("eq", "/my-bookings");
 
-      holdSeat(id, { count: 7 }).then(({ hold }) => {
+      const onSelected = () => {
+        // Information, not an error: gold, not red.
+        cy.get(NOTICE)
+          .should("have.attr", "role", "status")
+          .and(
+            "have.text",
+            `Want to reserve more than 6 seats? Pay right away at checkout, or call us to reserve them: ${TAMPERE_PHONE}`,
+          )
+          .and("not.have.class", "text-red-300")
+          .contains("a", TAMPERE_PHONE)
+          .should("have.attr", "href", "tel:+358226417520");
+        cy.get(`${NOTICE} svg`).should("have.attr", "aria-hidden", "true");
+      };
+
+      holdSeat(id, { count: 7, onSelected }).then(({ hold }) => {
+        expect(hold.seats).to.have.length(7);
         cy.contains("button", "Reserve and pay later").should("be.disabled");
         cy.get('[data-testid="reserve-hint"]')
           .should(
             "have.text",
-            `You can reserve at most 6 seats per screening. Pay now or call the cinema: ${OULU_PHONE}`,
+            `Want to reserve more than 6 seats? Pay right away, or call us to reserve them: ${TAMPERE_PHONE}`,
           )
-          .contains("a", OULU_PHONE)
-          .should("have.attr", "href", "tel:+358855423890");
-        cy.contains("label", "I understand that paid tickets cannot be refunded.").click();
-        cy.contains("button", /^Pay$/).should("be.enabled");
-
-        cancelLeftoverReservation(apiOrigin, hold.reference);
+          .contains("a", TAMPERE_PHONE)
+          .should("have.attr", "href", "tel:+358226417520");
+        payHold();
       });
+    });
+  });
+
+  it("shows the notice from the 7th ticket only, and never to a guest", () => {
+    findReservableScreening().then(({ id }) => {
+      cy.visit(`/screenings/${id}`);
+      for (let index = 0; index < 7; index += 1) cy.get(AVAILABLE_SEATS).first().click();
+      cy.contains("h2", "Your tickets (7)");
+      cy.get(NOTICE).should("not.exist");
+
+      signUp("Counting Customer", uniqueEmail());
+      cy.location("pathname").should("eq", "/my-bookings");
+      cy.visit(`/screenings/${id}`);
+      for (let index = 0; index < 6; index += 1) cy.get(AVAILABLE_SEATS).first().click();
+      cy.contains("h2", "Your tickets (6)");
+      cy.get(NOTICE).should("not.exist");
+      cy.get('button[aria-label="Add wheelchair space"]').click();
+      cy.contains("h2", "Your tickets (7)");
+      cy.get(NOTICE).should("contain", OULU_PHONE);
     });
   });
 
@@ -323,8 +357,9 @@ describe("Reservations", () => {
 
           cy.get('[data-testid="reserve-error"]')
             .should("have.attr", "role", "alert")
-            .and("contain", "You can reserve at most 6 seats per screening. Pay now or call the cinema.")
+            .and("contain", "You can reserve at most 6 seats per screening.")
             .and("contain", "You already have 4 reserved seats for this screening.")
+            .and("contain", `${LIMIT_TEXT}, or call us to reserve them: ${OULU_PHONE}`)
             .contains("a", OULU_PHONE)
             .should("have.attr", "href", "tel:+358855423890");
 

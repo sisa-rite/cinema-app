@@ -182,7 +182,6 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
               selectedIds={selection.selectedIds}
               onToggle={toggleSeat}
               hallName={hall.name}
-              maxSelected={selection.maxSeats}
             />
             <SeatLegend />
           </section>

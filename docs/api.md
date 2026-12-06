@@ -124,8 +124,8 @@ Request:
 Validation (`400 VALIDATION_ERROR`, `details.fields`):
 - `screeningId`: positive integer.
 - `seatIds`: array of unique positive integers; may be empty when `wheelchairSpaces` > 0.
-- `wheelchairSpaces`: optional, whole number 0–10 (default 0).
-- `seatIds` + `wheelchairSpaces` together: 1–10 tickets (BR-005) → otherwise the error is on `seatIds`.
+- `wheelchairSpaces`: optional, whole number ≥ 0 (default 0); more than the free wheelchair spaces → `409 WHEELCHAIR_SPACES_UNAVAILABLE`.
+- `seatIds` + `wheelchairSpaces` together: at least 1 ticket → otherwise the error is on `seatIds`. There is no upper limit: a booking can take every available seat (only reserving is limited, see "Reservation limit").
 - `childTickets`: optional, whole number from 0 to the number of seats (default 0). The last `childTickets` seats get a child ticket; which seat it is does not matter for the price.
 - `email`: required for guests, valid e-mail format, max 254 characters, stored lowercase. With a customer token it is optional and ignored.
 
@@ -183,7 +183,7 @@ Rules:
    - `reserved` with `payment_deadline > now()`.
 
    Cancelled and expired bookings do not count (they have no tickets anyway). Guest bookings with the same e-mail do not count.
-5. **Positions:** the new booking's tickets get positions `count + 1 … count + n`. Every position divisible by 10 is a discount. One booking has at most 10 tickets (BR-005), so it contains at most one such position.
+5. **Positions:** the new booking's tickets get positions `count + 1 … count + n`. Every position divisible by 10 is a discount. A booking has no ticket limit, so it can contain several such positions (e.g. 25 tickets from 0 → positions 10 and 20 → 2 discounts); each one goes to the next eligible ticket in the order of rule 6. Discount positions beyond the eligible tickets are lost.
 6. **Which ticket gets it:** child tickets count toward the positions but never get the discount. If the booking contains a discount position, the discount goes to the first eligible ticket in this order: adult seat tickets (by `rowNumber`, then `seatNumber`), then wheelchair spaces. Only when the booking has nothing but child tickets is that discount lost. Which ticket gets it does not change the count or the positions of later discounts.
 7. **Price:** discounted price = the ticket's unrounded normal price (`basePrice`, × 1.15 for a premiere, FR-021) × 0.5, rounded to 0.01 € once at the end — the same calculation as the child price in `pricing.js`. Example: premiere, base 12.50 € → 14.375 × 0.5 = 7.1875 → 7.19 €. Wheelchair spaces can get it (they cost an adult ticket, BR-014).
 8. **Storage:** the discounted ticket stores `tickets.discount_note = 'Every 10th ticket −50 %'` and `tickets.price` = the discounted price. `totalPrice` = the sum of the ticket prices, as before. In responses: `seats[].discountNote` for seats, `wheelchairDiscounts` for wheelchair spaces.
@@ -195,7 +195,7 @@ Examples (base price 12.50 €, no premiere → adult 12.50 €, child 6.25 €)
 - 0 so far, buys 10 tickets (8 adult + 2 child) → positions 1–10 → position 10 is a discount and goes to the first adult seat (rule 6) → 7 × 12.50 € + 6.25 € + 2 × 6.25 € = 106.25 €.
 - 9 so far, buys 1 child ticket → position 10 falls on a child ticket and the booking has no other ticket → no discount, 6.25 €. The next ticket is position 11.
 
-`GET /api/screenings/:id/seats` `prices` and the movie `prices` never include this discount; the frontend shows the hint from `GET /api/me/loyalty`, and the price returned by `POST /api/bookings` is the real one.
+`GET /api/screenings/:id/seats` `prices` and the movie `prices` never include this discount; the frontend shows the hint from `GET /api/me/loyalty` and adds the discounts to the seat page's total with the same rules (positions, rule 6, child price), so the preview matches the backend also with 2 or more discounts. The price returned by `POST /api/bookings` is the real one.
 
 ### `GET /api/bookings/:reference?email=guest@example.com`
 
@@ -350,7 +350,7 @@ Rules (checked in this order, inside ONE transaction; the transaction first lock
 4. Not `held`, or `hold_expires_at <= now()` → `409 HOLD_EXPIRED`.
 5. The screening has started (`starts_at <= now()`) → `409 SALES_CLOSED`.
 6. `now() > starts_at − 2 hours` → `409 RESERVATION_CLOSED`, message `"Reservations close 2 hours before the screening. Pay now instead."` The hold stays valid, so the customer can still pay it.
-7. **Reservation limit** (see "Reservation limit — FR-021, FR-022" below): `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT`, message `"You can reserve at most 6 seats per screening. Pay now or call the cinema."`, `details: { "limit": 6, "alreadyReserved": 4, "requested": 3 }`. The hold stays valid, so the customer can still pay it.
+7. **Reservation limit** (see "Reservation limit — FR-021, FR-022" below): `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT`, message `"You can reserve at most 6 seats per screening. Pay now or call the theatre to reserve more."`, `details: { "limit": 6, "alreadyReserved": 4, "requested": 3 }`. The hold stays valid, so the customer can still pay it.
 8. `UPDATE bookings SET status = 'reserved', payment_deadline = starts_at − interval '2 hours'`. `hold_expires_at` is not changed (kept as history). Response `200`: the booking.
 - The tickets stay; the seats are now `sold` on the seat map until the reservation is paid, cancelled or expires.
 - `paymentDeadline` is computed by the server from the screening, never sent by the client.
@@ -361,7 +361,7 @@ A customer may hold at most **6 reserved tickets per screening**.
 1. **What counts:** tickets (seats and wheelchair spaces, adult and child) of the customer's bookings (`bookings.user_id`) for the same screening with status `reserved` and `payment_deadline > now()`, excluding the booking being reserved → `alreadyReserved`. The tickets of the booking being reserved → `requested`.
 2. **Check:** `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT` (rule 7 of `/reserve`). Exactly 6 is allowed.
 3. **Concurrency:** `/reserve` locks the user row before the booking row (rules above), so two parallel reservations of the same customer are counted one after the other. This is the same lock order as `POST /api/bookings` (user row first).
-4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) stay limited to 10 tickets per booking. Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
+4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) have no ticket limit — more than 6 tickets can always be paid right away, or reserved by calling the theatre. Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
 
 Error response:
 
@@ -369,7 +369,7 @@ Error response:
 {
   "error": {
     "code": "RESERVATION_LIMIT",
-    "message": "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+    "message": "You can reserve at most 6 seats per screening. Pay now or call the theatre to reserve more.",
     "details": { "limit": 6, "alreadyReserved": 4, "requested": 3 }
   }
 }
@@ -494,7 +494,8 @@ Response `200`:
 - Logged in as a customer: the e-mail step is skipped or prefilled read-only (account e-mail).
 - Checkout offers "Pay now" and "Reserve and pay later". "Reserve and pay later" is shown only to logged-in customers; a guest sees "Log in to reserve", which leads to the login and back to seat selection (a new hold is created after login — a guest hold cannot be reserved).
 - "Reserve and pay later" is disabled with an explanation when less than 2 hours remain before the screening (`RESERVATION_CLOSED` is the server check).
-- "Reserve and pay later" is also disabled when more than 6 tickets (seats + wheelchair spaces) are selected, with the text "You can reserve at most 6 seats per screening. Pay now or call the cinema." and the theatre's phone number (from `src/config/theatres.js`). On `409 RESERVATION_LIMIT` (earlier reservations of the same screening count too) show the same text and phone number; "Pay now" stays available.
+- "Reserve and pay later" is also disabled when more than 6 tickets (seats + wheelchair spaces) are selected, with the text "Want to reserve more than 6 seats? Pay right away, or call us to reserve them: <phone>" (the theatre's phone number from `src/config/theatres.js` as a `tel:` link). On `409 RESERVATION_LIMIT` (earlier reservations of the same screening count too) show the same text and phone number; "Pay now" stays available.
+- On the seat page a logged-in customer with 7 or more selected tickets sees an informational (gold, not red) notice: "Want to reserve more than 6 seats? Pay right away at checkout, or call us to reserve them: <phone>". Guests and the cashier do not see it.
 - After reserving, show the payment deadline in Helsinki time.
 - My bookings shows the deadline in Helsinki time, "Pay now" (goes to payment with `acceptNoRefund`) and "Cancel reservation" (with a confirmation dialog). "Cancel reservation" is shown only for `reserved` bookings.
 
@@ -729,7 +730,7 @@ Request:
 { "screeningId": 57, "seatIds": [220, 221, 222], "childTickets": 1, "wheelchairSpaces": 0, "email": "walkin@example.com" }
 ```
 
-Validation (`400 VALIDATION_ERROR`, `details.fields`): as `POST /api/bookings` (`screeningId`, `seatIds`, `wheelchairSpaces`, `childTickets`, 1–10 tickets), except:
+Validation (`400 VALIDATION_ERROR`, `details.fields`): as `POST /api/bookings` (`screeningId`, `seatIds`, `wheelchairSpaces`, `childTickets`, at least 1 ticket, no upper limit), except:
 - `email`: OPTIONAL — only when the customer wants to give it, like at a real box office. If given (not `null` or empty), same rules as guest checkout (valid format, max 254 characters, stored lowercase).
 
 Response `201`:
@@ -760,7 +761,7 @@ Without an e-mail the response has `"email": null`.
 Rules:
 1. Screening not found, not published, of an unpublished movie, or of another theatre → `404 SCREENING_NOT_FOUND`.
 2. `starts_at <= now()` → `409 SALES_CLOSED` — sales close at the start, as online (OQ-012).
-3. Seats, wheelchair spaces, ticket types, max 10 tickets, cleanup of expired holds and reservations, seat locking (unique index, `23505` → `409 SEATS_UNAVAILABLE` with `details.seatIds`), screening row lock for wheelchair spaces (`409 WHEELCHAIR_SPACES_UNAVAILABLE` with `details.available`) and reference generation: exactly as `POST /api/bookings`.
+3. Seats, wheelchair spaces, ticket types, at least 1 ticket (no upper limit — the cashier can sell the whole hall), cleanup of expired holds and reservations, seat locking (unique index, `23505` → `409 SEATS_UNAVAILABLE` with `details.seatIds`), screening row lock for wheelchair spaces (`409 WHEELCHAIR_SPACES_UNAVAILABLE` with `details.available`) and reference generation: exactly as `POST /api/bookings`.
 4. Pricing as `POST /api/bookings` (see "Pricing"), but **no loyalty discount** (no customer account): every `discountNote` is `null`, `wheelchairDiscounts` is `0`.
 5. Created and paid in ONE transaction:
    - booking: `status = 'paid'`, `user_id = NULL`, `guest_email` = the e-mail or `NULL`, `sold_by_cashier_id` = caller, `hold_expires_at = NULL`, `payment_deadline = NULL`;

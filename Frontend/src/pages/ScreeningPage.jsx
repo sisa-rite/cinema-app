@@ -10,6 +10,7 @@ import SeatMap from "../components/SeatMap.jsx";
 import SelectionSummary from "../components/SelectionSummary.jsx";
 import StateMessage from "../components/StateMessage.jsx";
 import { useScreeningSeats } from "../hooks/useScreeningSeats.js";
+import { findTheatre } from "../config/theatres.js";
 import { useSeatSelection } from "../hooks/useSeatSelection.js";
 import { saveBookingEmail } from "../utils/bookingStorage.js";
 import { formatDayLabel, formatTime } from "../utils/format.js";
@@ -150,7 +151,6 @@ function SeatSelection({ initialData, initialLoadedAt }) {
             selectedIds={selection.selectedIds}
             onToggle={toggleSeat}
             hallName={hall.name}
-            maxSelected={selection.maxSeats}
             readOnly={salesClosed}
           />
           <SeatLegend />
@@ -161,6 +161,7 @@ function SeatSelection({ initialData, initialLoadedAt }) {
             screeningId={screening.id}
             movieTitle={movie.title}
             ageRating={movie.ageRating}
+            theatre={findTheatre(theatre.city)}
             seats={selectedSeats}
             lonelySeats={selection.lonelySeats}
             prices={screening.prices}

@@ -41,8 +41,9 @@ export function findReservableScreening(city = "oulu") {
 }
 
 // Holds the first available seats (or the given one) through the UI; yields the real hold
-// and the first seat's label, e.g. "Row 9, seat 91".
-export function holdSeat(screeningId, { seat, count = 1, guestEmail } = {}) {
+// and the first seat's label, e.g. "Row 9, seat 91". `onSelected` runs on the seat page
+// once the seats are selected.
+export function holdSeat(screeningId, { seat, count = 1, guestEmail, onSelected } = {}) {
   cy.intercept("GET", "**/api/screenings/*/seats", (req) => {
     delete req.headers["if-none-match"];
   }).as("seats");
@@ -59,6 +60,7 @@ export function holdSeat(screeningId, { seat, count = 1, guestEmail } = {}) {
       cy.get(AVAILABLE_SEATS).first().click();
     }
     cy.contains("h2", `Your tickets (${count})`);
+    onSelected?.();
     cy.contains("button", "Continue").click();
     continueAnywayIfLonely();
     // The real age rating (FR-010 has its own spec): confirm the ID-check warning if shown.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getScreeningSeats } from "../api/screenings.js";
 import { findNewLonelySeats, isHallMoreThanHalfFull } from "../utils/lonelySeats.js";
 import { bySeatPosition } from "../utils/seats.js";
-import { MAX_TICKETS, fitTicketTypes } from "../utils/tickets.js";
+import { fitTicketTypes } from "../utils/tickets.js";
 
 // Seat map, selected seats, ticket types and wheelchair spaces of one screening, shared by
 // the customer seat selection and the cashier sale.
@@ -22,7 +22,6 @@ export function useSeatSelection(initialData, initialLoadedAt) {
   const lonelySeats = isHallMoreThanHalfFull(seats)
     ? findNewLonelySeats(seats, selection.ids).sort(bySeatPosition)
     : [];
-  const maxSeats = MAX_TICKETS - wheelchairSpaces;
 
   // Seats change in several places (clicks, refresh, taken seats); adjusting the
   // adult/child split during render keeps it in step with all of them.
@@ -37,7 +36,6 @@ export function useSeatSelection(initialData, initialLoadedAt) {
   function toggleSeat(seatId) {
     setSelection(({ ids, dropped }) => {
       if (ids.includes(seatId)) return { ids: ids.filter((id) => id !== seatId), dropped };
-      if (ids.length >= maxSeats) return { ids, dropped };
       return { ids: [...ids, seatId], dropped };
     });
   }
@@ -92,7 +90,6 @@ export function useSeatSelection(initialData, initialLoadedAt) {
     selectedIds: selection.ids,
     selectedSeats,
     lonelySeats,
-    maxSeats,
     ticketTypes: types,
     changeTicketTypes,
     wheelchairSpaces,

@@ -168,6 +168,26 @@ describe("Cashier sales", () => {
     });
   });
 
+  it("sells more than 10 seats in one sale", () => {
+    findSaleScreening().then((screening) => {
+      openSale(screening);
+      lastResponse("@seats").its("response.body.screening.prices").then((prices) => {
+        selectSeats(12);
+        cy.contains("h2", "Tickets (12)");
+        cy.get(AVAILABLE_SEATS).first().should("be.enabled");
+        cy.get('[data-testid="reservation-limit-notice"]').should("not.exist");
+        continueToCheckout();
+        sell(prices.adult * 12);
+
+        cy.wait("@sale").then(({ request, response }) => {
+          expect(request.body.seatIds).to.have.length(12);
+          expect(response.statusCode).to.eq(201);
+          cy.get('[data-testid="sale-result"]').contains("h2", "Sale completed");
+        });
+      });
+    });
+  });
+
   it("finds a sale with an e-mail in the Find booking tab", () => {
     const email = uniqueEmail();
     findSaleScreening().then((screening) => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   applyLoyaltyDiscount,
   LOYALTY_DISCOUNT_NOTE,
+  loyaltyDiscountCount,
   ticketPrices,
   totalPrice,
 } from "../src/modules/bookings/pricing.js";
@@ -84,6 +85,68 @@ test("a child-only 10th ticket loses its discount", () => {
 
   assert.equal(ticket.price, 6.25);
   assert.equal(ticket.discountNote, null);
+});
+
+test("a booking of 25 tickets gets a discount for the 10th and the 20th position", () => {
+  const tickets = Array.from({ length: 25 }, (_, index) => ({
+    ticketType: "adult",
+    isWheelchair: false,
+    rowNumber: Math.floor(index / 10) + 1,
+    seatNumber: (index % 10) + 1,
+    price: 12.5,
+  }));
+  const discounted = applyLoyaltyDiscount({ ticketsSoFar: 0, tickets, prices: PRICES });
+
+  assert.equal(loyaltyDiscountCount(0, 25), 2);
+  assert.equal(totalPrice(discounted.map(({ price }) => price)), 23 * 12.5 + 2 * 6.25);
+  assert.equal(discounted.filter(({ discountNote }) => discountNote).length, 2);
+  assert.equal(discounted[0].discountNote, LOYALTY_DISCOUNT_NOTE);
+  assert.equal(discounted[1].discountNote, LOYALTY_DISCOUNT_NOTE);
+  assert.ok(discounted.slice(2).every(({ discountNote }) => discountNote === null));
+});
+
+test("a 10th position on a child ticket gives the discount to an adult ticket", () => {
+  // 9 so far: the child ticket is position 10, the adult seat position 11.
+  const tickets = [
+    {
+      ticketType: "child",
+      isWheelchair: false,
+      rowNumber: 1,
+      seatNumber: 1,
+      price: 6.25,
+    },
+    {
+      ticketType: "adult",
+      isWheelchair: false,
+      rowNumber: 1,
+      seatNumber: 2,
+      price: 12.5,
+    },
+  ];
+  const discounted = applyLoyaltyDiscount({ ticketsSoFar: 9, tickets, prices: PRICES });
+
+  assert.equal(discounted[0].price, 6.25);
+  assert.equal(discounted[0].discountNote, null);
+  assert.equal(discounted[1].price, 6.25);
+  assert.equal(discounted[1].discountNote, LOYALTY_DISCOUNT_NOTE);
+});
+
+test("discounts beyond the adult tickets are lost, never given to child tickets", () => {
+  const tickets = [
+    { ticketType: "adult", isWheelchair: true, price: 12.5 },
+    ...Array.from({ length: 19 }, (_, index) => ({
+      ticketType: "child",
+      isWheelchair: false,
+      rowNumber: 1,
+      seatNumber: index + 1,
+      price: 6.25,
+    })),
+  ];
+  const discounted = applyLoyaltyDiscount({ ticketsSoFar: 0, tickets, prices: PRICES });
+
+  assert.equal(discounted[0].discountNote, LOYALTY_DISCOUNT_NOTE);
+  assert.equal(discounted.filter(({ discountNote }) => discountNote).length, 1);
+  assert.equal(totalPrice(discounted.map(({ price }) => price)), 20 * 6.25);
 });
 
 test("premiere discount rounds the unrounded adult price once", () => {
