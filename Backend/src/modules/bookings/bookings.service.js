@@ -275,7 +275,30 @@ async function createBookingRecord({
     await client.query("BEGIN");
     try {
       if (userId !== null) await lockCustomer(client, userId);
-      if (wheelchairSpaces > 0) await lockScreening(client, screeningId);
+      const lockedScreening = await lockScreening(client, screeningId);
+      if (!lockedScreening) {
+        throw new BookingsServiceError(
+          404,
+          "SCREENING_NOT_FOUND",
+          "The requested screening was not found.",
+        );
+      }
+      if (lockedScreening.private_for !== null) {
+        throw new BookingsServiceError(
+          cashierId === null ? 404 : 409,
+          cashierId === null ? "SCREENING_NOT_FOUND" : "SCREENING_PRIVATE",
+          cashierId === null
+            ? "The requested screening was not found."
+            : "This screening is private and cannot be sold.",
+        );
+      }
+      if (lockedScreening.sales_closed) {
+        throw new BookingsServiceError(
+          409,
+          "SALES_CLOSED",
+          "Sales for this screening have closed.",
+        );
+      }
       await lockSeats(client, seatIds);
 
       const expiredBookingIds = await expireExpiredScreeningBookings(
@@ -383,13 +406,6 @@ async function findScreeningForBooking(screeningId, theatreId = null) {
       404,
       "SCREENING_NOT_FOUND",
       "The requested screening was not found.",
-    );
-  }
-  if (screening.sales_closed) {
-    throw new BookingsServiceError(
-      409,
-      "SALES_CLOSED",
-      "Sales for this screening have closed.",
     );
   }
   return screening;

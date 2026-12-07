@@ -17,6 +17,8 @@ import {
   getScreening,
   listHalls,
   listScreenings,
+  makeScreeningPrivate,
+  releasePrivateScreening,
   updateScreening,
 } from "./adminScreenings.service.js";
 import {
@@ -91,6 +93,14 @@ router.post("/screenings", async (req, res) => {
 router.patch("/screenings/:id", async (req, res) => {
   const screening = await updateScreening(req.params.id, req.body);
   res.status(200).json(screening);
+});
+
+router.put("/screenings/:id/private", async (req, res) => {
+  res.status(200).json(await makeScreeningPrivate(req.params.id, req.body));
+});
+
+router.delete("/screenings/:id/private", async (req, res) => {
+  res.status(200).json(await releasePrivateScreening(req.params.id));
 });
 
 router.delete("/screenings/:id", async (req, res) => {
