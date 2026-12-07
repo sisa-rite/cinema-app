@@ -5,12 +5,11 @@ CREATE TABLE company_requests (
   email varchar NOT NULL,
   phone varchar NOT NULL,
   purpose varchar,
-  screening_id integer REFERENCES screenings (id),
+  screening_id integer REFERENCES screenings (id) ON DELETE SET NULL,
   wish varchar,
   status varchar NOT NULL DEFAULT 'new'
     CHECK (status IN ('new', 'handled')),
   created_at timestamptz NOT NULL DEFAULT now(),
   handled_at timestamptz,
-  handled_by integer REFERENCES users (id),
-  CHECK (screening_id IS NOT NULL OR wish IS NOT NULL)
+  handled_by integer REFERENCES users (id)
 );

@@ -134,8 +134,9 @@ Admin only. Returns requests with `new` status first, then newest first.
 ]
 ```
 
-`screening` is `null` for wish-only requests; `purpose`, `wish` and
-`handledAt` may also be `null`.
+`screening` is `null` for wish-only requests and can become `null` if the
+selected screening is later deleted; `purpose`, `wish` and `handledAt` may
+also be `null`.
 
 ### `PATCH /api/admin/company-requests/:id`
 

@@ -143,6 +143,15 @@ test(
       tampere.movie_id,
       { published: true, startsAt },
     );
+    const privateScreeningId = await createScreening(
+      oulu.hall_id,
+      oulu.movie_id,
+      { published: true, startsAt },
+    );
+    await pool.query(
+      "UPDATE screenings SET private_for = $2 WHERE id = $1",
+      [privateScreeningId, "Example Company"],
+    );
 
     const screenedRequest = await request(app)
       .post("/api/company-requests")
@@ -247,6 +256,10 @@ test(
       validRequest(oulu.theatre_id, {
         screeningId: otherTheatreScreeningId,
       }),
+      "screeningId",
+    );
+    await assertValidation(
+      validRequest(oulu.theatre_id, { screeningId: privateScreeningId }),
       "screeningId",
     );
 
@@ -363,5 +376,19 @@ test(
       .send({ status: "handled" });
     assert.equal(notFound.status, 404);
     assert.equal(notFound.body.error.code, "COMPANY_REQUEST_NOT_FOUND");
+
+    const deletedScreening = await request(app)
+      .delete(`/api/admin/screenings/${screeningId}`)
+      .set(adminHeader);
+    assert.equal(deletedScreening.status, 204);
+    const listedAfterScreeningDelete = await request(app)
+      .get("/api/admin/company-requests")
+      .set(adminHeader);
+    assert.equal(listedAfterScreeningDelete.status, 200);
+    const retainedRequest = listedAfterScreeningDelete.body.find(
+      ({ id }) => id === screenedRequest.body.id,
+    );
+    assert.ok(retainedRequest);
+    assert.equal(retainedRequest.screening, null);
   },
 );

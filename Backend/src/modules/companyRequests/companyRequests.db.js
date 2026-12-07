@@ -19,6 +19,7 @@ export async function findEligibleScreening(id, theatreId) {
      WHERE screening.id = $1
        AND hall.theatre_id = $2
        AND screening.published = true
+       AND screening.private_for IS NULL
        AND movie.published = true
        AND screening.starts_at > now()`,
     [id, theatreId],
