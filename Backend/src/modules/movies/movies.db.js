@@ -13,6 +13,7 @@ export async function listPublishedMovies(city) {
          JOIN theatres AS t ON t.id = h.theatre_id
          WHERE s.movie_id = m.id
            AND s.published = true
+           AND s.private_for IS NULL
            AND s.starts_at > NOW()
            AND LOWER(t.city) = $1
        )
@@ -42,6 +43,7 @@ export async function listUpcomingScreenings(movieId, city) {
      JOIN theatres AS t ON t.id = h.theatre_id
      WHERE s.movie_id = $1
        AND s.published = true
+       AND s.private_for IS NULL
        AND s.starts_at > NOW()
        AND LOWER(t.city) = $2
      ORDER BY s.starts_at`,

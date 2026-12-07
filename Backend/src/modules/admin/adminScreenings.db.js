@@ -2,6 +2,7 @@ import pool from "../../db.js";
 
 const SCREENING_SELECT = `SELECT screening.id, screening.starts_at,
          screening.base_price, screening.is_premiere, screening.published,
+         screening.private_for,
          movie.id AS movie_id, movie.title AS movie_title,
          movie.duration_minutes, movie.published AS movie_published,
          hall.id AS hall_id, hall.name AS hall_name,
@@ -149,13 +150,42 @@ export async function findScreeningForUpdate(client, id) {
   const { rows } = await client.query(
     `SELECT screening.id, screening.movie_id, screening.hall_id,
             screening.starts_at, screening.base_price,
-            screening.is_premiere, screening.published
+            screening.is_premiere, screening.published,
+            screening.private_for,
+            screening.starts_at <= NOW() AS sales_closed
      FROM screenings AS screening
      WHERE screening.id = $1
      FOR UPDATE`,
     [id],
   );
   return rows[0] ?? null;
+}
+
+export async function countValidScreeningTickets(client, id) {
+  const { rows } = await client.query(
+    `SELECT COUNT(ticket.id)::integer AS ticket_count
+     FROM tickets AS ticket
+     JOIN bookings AS booking ON booking.id = ticket.booking_id
+     WHERE ticket.screening_id = $1
+       AND booking.screening_id = ticket.screening_id
+       AND (
+         booking.status = 'paid'
+         OR (booking.status = 'held' AND booking.hold_expires_at > NOW())
+         OR (
+           booking.status = 'reserved'
+           AND booking.payment_deadline > NOW()
+         )
+       )`,
+    [id],
+  );
+  return rows[0].ticket_count;
+}
+
+export async function setScreeningPrivateFor(client, id, companyName) {
+  await client.query(
+    "UPDATE screenings SET private_for = $2 WHERE id = $1",
+    [id, companyName],
+  );
 }
 
 export async function screeningHasTickets(client, id) {
