@@ -6,6 +6,7 @@ import {
 import {
   deleteScreeningBookingsWithoutTickets,
   deleteScreeningRow,
+  countValidScreeningTickets,
   findAdminScreening,
   findMovie,
   findOverlappingScreenings,
@@ -14,6 +15,7 @@ import {
   insertScreening,
   listAdminScreenings,
   screeningHasTickets,
+  setScreeningPrivateFor,
   updateScreeningFields,
 } from "./adminScreenings.db.js";
 import { listHalls as listAdminHalls } from "./adminHalls.db.js";
@@ -225,6 +227,7 @@ function toScreeningResponse(row) {
     basePrice: Number(row.base_price),
     isPremiere: row.is_premiere,
     published: row.published,
+    privateFor: row.private_for ?? null,
     movie: {
       id: row.movie_id,
       title: row.movie_title,
@@ -415,5 +418,76 @@ export async function deleteScreening(pathId) {
     }
     await deleteScreeningBookingsWithoutTickets(client, id);
     await deleteScreeningRow(client, id);
+  });
+}
+
+function validateCompanyName(body) {
+  const message = "Must be a string from 1 to 100 characters";
+  const companyName =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? body.companyName
+      : undefined;
+  if (typeof companyName !== "string") {
+    throw validationError({ companyName: message });
+  }
+  const trimmed = companyName.trim();
+  if (trimmed.length < 1 || trimmed.length > 100) {
+    throw validationError({ companyName: message });
+  }
+  return trimmed;
+}
+
+export async function makeScreeningPrivate(pathId, body) {
+  const id = parsePathId(pathId);
+  const companyName = validateCompanyName(body);
+  return inTransaction(async (client) => {
+    const current = await findScreeningForUpdate(client, id);
+    if (!current) {
+      throw serviceError(
+        404,
+        "SCREENING_NOT_FOUND",
+        "The requested screening was not found.",
+      );
+    }
+    if (current.sales_closed) {
+      throw serviceError(
+        409,
+        "SALES_CLOSED",
+        "Sales for this screening have closed.",
+      );
+    }
+    const expiredBookingIds = await expireExpiredScreeningBookings(client, id);
+    if (expiredBookingIds.length > 0) {
+      await deleteTicketsForBookings(client, expiredBookingIds);
+    }
+    const ticketCount = await countValidScreeningTickets(client, id);
+    if (ticketCount > 0) {
+      throw new AdminScreeningsServiceError(
+        409,
+        "SCREENING_HAS_TICKETS",
+        "The screening already has tickets and cannot be made private.",
+        { ticketCount },
+      );
+    }
+    await setScreeningPrivateFor(client, id, companyName);
+    return toScreeningResponse(await findAdminScreening(id, client));
+  });
+}
+
+export async function releasePrivateScreening(pathId) {
+  const id = parsePathId(pathId);
+  return inTransaction(async (client) => {
+    const current = await findScreeningForUpdate(client, id);
+    if (!current) {
+      throw serviceError(
+        404,
+        "SCREENING_NOT_FOUND",
+        "The requested screening was not found.",
+      );
+    }
+    if (current.private_for !== null) {
+      await setScreeningPrivateFor(client, id, null);
+    }
+    return toScreeningResponse(await findAdminScreening(id, client));
   });
 }

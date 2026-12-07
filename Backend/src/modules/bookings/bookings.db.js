@@ -3,12 +3,15 @@ import pool from "../../db.js";
 export async function findPublishedScreening(id, theatreId = null) {
   const { rows } = await pool.query(
     `SELECT s.id, s.hall_id, s.base_price, s.is_premiere,
-            s.starts_at <= NOW() AS sales_closed,
             h.wheelchair_spaces
      FROM screenings AS s
      JOIN movies AS m ON m.id = s.movie_id
      JOIN halls AS h ON h.id = s.hall_id
-     WHERE s.id = $1 AND s.published = true AND m.published = true
+     WHERE s.id = $1
+       AND (
+         s.private_for IS NOT NULL
+         OR (s.published = true AND m.published = true)
+       )
        AND ($2::integer IS NULL OR h.theatre_id = $2)`,
     [id, theatreId],
   );
@@ -71,12 +74,16 @@ export async function findRequestedSeats(
   return rows;
 }
 
-// Wheelchair tickets have no seat, so the unique seat index cannot protect them;
-// locking the screening makes concurrent wheelchair bookings wait for each other.
+// This lock serializes sales with private-screening changes and protects wheelchair capacity.
 export async function lockScreening(client, screeningId) {
-  await client.query("SELECT id FROM screenings WHERE id = $1 FOR UPDATE", [
-    screeningId,
-  ]);
+  const { rows } = await client.query(
+    `SELECT id, private_for, starts_at <= NOW() AS sales_closed
+     FROM screenings
+     WHERE id = $1
+     FOR UPDATE`,
+    [screeningId],
+  );
+  return rows[0] ?? null;
 }
 
 export async function lockSeats(client, seatIds) {

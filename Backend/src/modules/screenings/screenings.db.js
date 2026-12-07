@@ -42,6 +42,7 @@ export async function findPublishedScreeningSeats(id) {
      LEFT JOIN bookings AS b
        ON b.id = ticket.booking_id AND b.screening_id = s.id
      WHERE s.id = $1 AND s.published = true AND m.published = true
+       AND s.private_for IS NULL
      ORDER BY seat.pos_y, seat.pos_x`,
     [id],
   );

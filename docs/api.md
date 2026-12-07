@@ -47,6 +47,8 @@ Sections written before Sprint 5 use requirement IDs from specification v0.3; fr
 | 409 | `MOVIE_NOT_PUBLISHED` | Publishing a screening of an unpublished movie |
 | 409 | `SCREENING_OVERLAP` | The hall is already used at that time; `details.screeningIds` lists the conflicting screenings |
 | 409 | `SCREENING_HAS_BOOKINGS` | Changing or deleting a screening that already has tickets |
+| 409 | `SCREENING_HAS_TICKETS` | Making a screening private when it has valid tickets; `details.ticketCount` is the number of tickets |
+| 409 | `SCREENING_PRIVATE` | A cashier tried to sell tickets for a private screening |
 | 409 | `MOVIE_HAS_BOOKINGS` | Hiding a movie that has upcoming screenings with tickets (held, reserved or paid) |
 | 500 | `INTERNAL_ERROR` | Unexpected error; details only in the server log |
 
@@ -786,7 +788,7 @@ Rules (checked in this order, inside ONE transaction; the booking is loaded join
 The screenings the cashier can sell for.
 
 - `date`: optional, `YYYY-MM-DD` in Helsinki time; default = today in Helsinki. Invalid → `400 VALIDATION_ERROR`, `details.fields.date`.
-- Returns published screenings of published movies in the cashier's theatre on that Helsinki day that have not started (`starts_at > now()`), sorted by `startsAt`. A past date returns an empty list.
+- Returns published screenings of published movies, plus all private screenings, in the cashier's theatre on that Helsinki day that have not started (`starts_at > now()`), sorted by `startsAt`. A past date returns an empty list.
 
 Response `200`:
 
@@ -800,6 +802,7 @@ Response `200`:
       "hallName": "Hall 1",
       "basePrice": 12.5,
       "isPremiere": false,
+      "privateFor": null,
       "prices": { "adult": 12.5, "child": 6.25 },
       "movie": { "id": 3, "title": "Dune: Part Two", "ageRating": "K-12" },
       "hall": { "id": 1, "name": "Hall 1" }
@@ -810,6 +813,7 @@ Response `200`:
 
 - Item = the screening item of `GET /api/movies/:id` (`id`, `startsAt`, `theatreName`, `hallName`, `basePrice`, `isPremiere`, `prices`) plus `movie` and `hall`.
 - The seat map for a sale is the public `GET /api/screenings/:id/seats` (no cashier version).
+- `privateFor` is `null` for a public screening, or the company name when it has been reserved privately. Cashiers see private screenings in this list but cannot sell them.
 
 ### `POST /api/cashier/sales` — FR-029
 
@@ -862,6 +866,36 @@ Rules:
 - The record of the sale is the payment row (amount, time, cashier) and the booking reference shown to the customer.
 - A sale with an e-mail can also be found by that e-mail (`GET /api/cashier/bookings?email=…`) and read with `GET /api/bookings/:reference?email=…`.
 - The e-mail is stored as `guest_email` only; the sale is never linked to a customer account, so it does not appear in "My bookings" and does not count towards the loyalty discount.
+
+## Private screenings — FR-037
+
+An admin can reserve an entire screening for a company after arranging the sale outside the app. The company pays by invoice; the screening is not sold online or at the cashier. This is a flag on one screening, not a hall-seat block.
+
+### `PUT /api/admin/screenings/:id/private`
+
+Admin only. Request:
+
+```json
+{ "companyName": "Acme Ltd" }
+```
+
+- `companyName` is trimmed and must contain 1–100 characters; invalid input → `400 VALIDATION_ERROR`, `details.fields.companyName`.
+- Returns `200` with the admin screening object, including `privateFor`. Calling this for an already-private screening changes the company name.
+- Unknown screening → `404 SCREENING_NOT_FOUND`; invalid id → `400 VALIDATION_ERROR`.
+- If the screening has started → `409 SALES_CLOSED`.
+- Before checking tickets, expired holds and reservations are expired and their tickets deleted. Any remaining paid ticket, unexpired hold ticket, or unexpired reservation ticket → `409 SCREENING_HAS_TICKETS`, `details.ticketCount`.
+- The screening row is locked before checking tickets. Online holds and cashier sales take the same row lock and check its private status after acquiring it, so only the hold or the private reservation can win a race.
+
+### `DELETE /api/admin/screenings/:id/private`
+
+Admin only. Returns `200` with the admin screening object, setting `privateFor` to `null`. Releasing a screening that is already public returns it unchanged.
+
+### Private screening visibility and sales
+
+- Public movie lists and movie programmes omit private screenings. A movie with no other upcoming public screenings is omitted from the movie list and has an empty `screenings` array in its detail.
+- Public `GET /api/screenings/:id/seats` and `POST /api/bookings` treat a private screening as not found (`404 SCREENING_NOT_FOUND`).
+- `GET /api/cashier/screenings` still includes private screenings and their `privateFor` company name. `POST /api/cashier/sales` returns `409 SCREENING_PRIVATE`.
+- Admin screening lists and details retain private screenings and include `privateFor` (`null` or the company name). Admin edit and delete behavior is unchanged.
 
 ### Schema change — migration `004_cashier_sales.sql` (FR-029 card)
 
@@ -994,6 +1028,7 @@ Seats are sorted by `posY`, then `posX`. `type` is `normal`, `owner` or `blocked
   "basePrice": 12.5,
   "isPremiere": false,
   "published": true,
+  "privateFor": null,
   "movie": { "id": 3, "title": "Dune: Part Two", "durationMinutes": 166, "published": true },
   "hall": { "id": 1, "name": "Hall 1" },
   "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" },
@@ -1004,6 +1039,8 @@ Seats are sorted by `posY`, then `posX`. `type` is `normal`, `owner` or `blocked
   "revenue": 175
 }
 ```
+
+- `privateFor` is `null` for a public screening, or the company name for a private screening.
 
 - `endsAt` = `startsAt` + movie duration (computed, not stored).
 - `ticketsSold` = tickets of bookings with status `paid`; `ticketsHeld` = tickets of valid holds; `ticketsReserved` = tickets of reservations with `payment_deadline > now()`. Seat 1 (owner) is never counted. Wheelchair spaces are counted (they are tickets).

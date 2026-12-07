@@ -77,6 +77,7 @@ export async function listCashierScreenings(query, theatreId) {
       hallName: row.hall_name,
       basePrice: Number(row.base_price),
       isPremiere: row.is_premiere,
+      privateFor: row.private_for ?? null,
       prices: ticketPrices(row.base_price, row.is_premiere),
       movie: {
         id: row.movie_id,
