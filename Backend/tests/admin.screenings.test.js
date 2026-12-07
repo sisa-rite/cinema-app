@@ -286,6 +286,7 @@ test(
       assert.equal(created.status, 201);
       assert.equal(created.body.basePrice, 0);
       assert.equal(created.body.published, false);
+      assert.equal(created.body.privateFor, null);
       assert.deepEqual(Object.keys(created.body).sort(), [
         "basePrice",
         "endsAt",
@@ -293,6 +294,7 @@ test(
         "id",
         "isPremiere",
         "movie",
+        "privateFor",
         "published",
         "revenue",
         "seatsAvailable",
