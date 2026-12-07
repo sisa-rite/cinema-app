@@ -9,6 +9,10 @@ import bookingsRouter, {
 } from "./modules/bookings/bookings.routes.js";
 import adminRouter from "./modules/admin/admin.routes.js";
 import cashierRouter from "./modules/cashier/cashier.routes.js";
+import {
+  adminRouter as adminCompanyRequestsRouter,
+  publicRouter as companyRequestsRouter,
+} from "./modules/companyRequests/companyRequests.routes.js";
 
 const app = express();
 
@@ -19,6 +23,8 @@ app.use("/api/movies", moviesRouter);
 app.use("/api/screenings", screeningsRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/me", meBookingsRouter);
+app.use("/api/company-requests", companyRequestsRouter);
+app.use("/api/admin/company-requests", adminCompanyRequestsRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/cashier", cashierRouter);
 
