@@ -62,6 +62,98 @@ Sections written before Sprint 5 use requirement IDs from specification v0.3; fr
 
 Full response examples: README → API.
 
+## Company requests — FR-036
+
+Anyone can request a private whole-screening event without an account. An admin
+contacts the requester and marks the request as handled. The request API does
+not approve or decline requests; making a screening private is a separate
+admin action (FR-037).
+
+### `POST /api/company-requests`
+
+Public; no token is needed.
+
+Request:
+
+```json
+{
+  "theatreId": 1,
+  "name": "Example Company",
+  "email": "events@example.com",
+  "phone": "+358 40 123 4567",
+  "purpose": "Company event",
+  "screeningId": 42,
+  "wish": null
+}
+```
+
+`theatreId`, `name`, `email` and `phone` are required. The theatre must be
+Oulu or Tampere. `purpose`, `screeningId` and `wish` are optional; at least one
+of `screeningId` or `wish` must be provided. `name` is limited to 100
+characters, `purpose` to 500, and `wish` to 1000. E-mail must use the
+registration e-mail format. Phone must contain 6–20 digits, spaces, `+`, `-`,
+or parentheses. Strings are trimmed and empty optional strings are stored as
+`null`. A selected screening must exist, be published, not have started, and
+belong to the selected theatre.
+
+Validation errors return `400 VALIDATION_ERROR` with the invalid field names
+in `error.details.fields`; missing both screening options is reported on
+`screeningId`. Unknown theatres and ineligible screenings are also validation
+errors.
+
+Response `201`:
+
+```json
+{ "id": 12, "status": "new", "createdAt": "2026-12-07T09:30:00.000Z" }
+```
+
+### `GET /api/admin/company-requests`
+
+Admin only. Returns requests with `new` status first, then newest first.
+
+```json
+[
+  {
+    "id": 12,
+    "status": "new",
+    "createdAt": "2026-12-07T09:30:00.000Z",
+    "handledAt": null,
+    "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" },
+    "name": "Example Company",
+    "email": "events@example.com",
+    "phone": "+358 40 123 4567",
+    "purpose": "Company event",
+    "wish": null,
+    "screening": {
+      "id": 42,
+      "startsAt": "2026-12-20T15:00:00.000Z",
+      "hall": { "id": 1, "name": "Hall 1" },
+      "movie": { "id": 3, "title": "Example Movie" }
+    }
+  }
+]
+```
+
+`screening` is `null` for wish-only requests and can become `null` if the
+selected screening is later deleted; `purpose`, `wish` and `handledAt` may
+also be `null`.
+
+### `PATCH /api/admin/company-requests/:id`
+
+Admin only. Set status to `handled` after contacting the requester, or back to
+`new` to clear the handling timestamp and admin. There is no approve or decline
+status.
+
+Request:
+
+```json
+{ "status": "handled" }
+```
+
+Response `200`: the updated item in the same shape as the admin list. Invalid
+path IDs return `400 INVALID_ID`; invalid statuses return `400
+VALIDATION_ERROR`; a missing request returns `404 COMPANY_REQUEST_NOT_FOUND`.
+
 ---
 
 ## Seats — FR-003, FR-004
