@@ -244,3 +244,37 @@ describe("Admin sales overview", () => {
     );
   });
 });
+
+describe("Admin screenings search", () => {
+  it("filters the loaded screenings by movie title and keeps the search after reload", () => {
+    cy.intercept({ method: "GET", pathname: "/api/admin/screenings" }, (req) => {
+      // Without this the browser may revalidate and get an empty 304 instead of the list.
+      delete req.headers["if-none-match"];
+    }).as("screenings");
+    visitAsAdmin("/admin/screenings");
+    cy.get('table [data-testid="screening-row"]').should("have.length.at.least", 1);
+    lastResponse("@screenings")
+      .its("response.body")
+      .then((screenings) => {
+        expect(screenings.length, "seeded screenings in the next 14 days").to.be.at.least(1);
+        const { title } = screenings[0].movie;
+        const matching = screenings.filter(({ movie }) => movie.title === title).length;
+        expect(matching, "another movie in the list").to.be.lessThan(screenings.length);
+
+        // Case-insensitive: the upper-case title finds the same screenings.
+        cy.get("#screening-search").type(title.toUpperCase());
+        cy.get('table [data-testid="screening-row"]')
+          .should("have.length", matching)
+          .each((row) => expect(row.text()).to.contain(title));
+        cy.location("search").should("contain", "q=");
+
+        cy.reload();
+        cy.get("#screening-search").should("have.value", title.toUpperCase());
+        cy.get('table [data-testid="screening-row"]').should("have.length", matching);
+
+        cy.get("#screening-search").clear().type("No such movie xyz");
+        cy.contains('[role="status"]', "No screenings of “No such movie xyz” between");
+        cy.get('[data-testid="screening-row"]').should("not.exist");
+      });
+  });
+});

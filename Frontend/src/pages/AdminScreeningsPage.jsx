@@ -61,6 +61,10 @@ function parseTheatreId(value) {
   return /^\d+$/.test(value ?? "") ? value : "";
 }
 
+function matchesTitle(screening, query) {
+  return screening.movie.title.toLowerCase().includes(query);
+}
+
 function groupByDay(screenings) {
   const days = [];
   for (const screening of screenings) {
@@ -292,6 +296,8 @@ function AdminScreeningsPage() {
   const from = parseFrom(searchParams.get("from"));
   const to = addDays(from, RANGE_DAYS - 1);
   const theatreId = parseTheatreId(searchParams.get("theatreId"));
+  // Local state keeps fast typing intact; the URL only mirrors it for reloads.
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
 
   const [halls, setHalls] = useState([]);
   const [attempt, setAttempt] = useState(0);
@@ -397,7 +403,11 @@ function AdminScreeningsPage() {
     onToggle: toggleScreening,
     onDelete: setDeleting,
   };
-  const days = groupByDay(result.screenings);
+  // The title search filters the loaded range on the client, like the movie list.
+  const normalizedQuery = query.trim().toLowerCase();
+  const days = groupByDay(
+    result.screenings.filter((screening) => matchesTitle(screening, normalizedQuery)),
+  );
 
   let content;
   if (isLoading) {
@@ -428,6 +438,13 @@ function AdminScreeningsPage() {
           Try again
         </button>
       </StateMessage>
+    );
+  } else if (days.length === 0 && normalizedQuery) {
+    content = (
+      <StateMessage
+        title={`No screenings of “${query.trim()}” between ${formatShortDate(from)} and ${formatShortDate(to)}.`}
+        role="status"
+      />
     );
   } else if (days.length === 0) {
     content = (
@@ -469,26 +486,43 @@ function AdminScreeningsPage() {
       </div>
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-        {/* Native radios: one choice only, arrow keys move between the segments. */}
-        <fieldset className="flex divide-x divide-rio-gold/50 rounded-lg border border-rio-gold/50">
-          <legend className="sr-only">Theatre</legend>
-          {[{ id: "", label: "All" }, ...theatres].map((theatre) => (
-            <label
-              key={theatre.id}
-              className="cursor-pointer px-5 py-2 text-sm font-semibold text-rio-gold-light transition-colors first:rounded-l-[7px] last:rounded-r-[7px] hover:bg-rio-gold/10 hover:text-rio-gold has-checked:bg-rio-gold has-checked:text-rio-black has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-rio-gold"
-            >
-              <input
-                type="radio"
-                name="screenings-theatre"
-                value={theatre.id}
-                checked={theatreId === String(theatre.id)}
-                onChange={() => updateParams({ theatreId: String(theatre.id) })}
-                className="sr-only"
-              />
-              {theatre.label}
+        <div className="flex w-full flex-wrap items-end gap-4 sm:w-auto">
+          {/* Native radios: one choice only, arrow keys move between the segments. */}
+          <fieldset className="flex divide-x divide-rio-gold/50 rounded-lg border border-rio-gold/50">
+            <legend className="sr-only">Theatre</legend>
+            {[{ id: "", label: "All" }, ...theatres].map((theatre) => (
+              <label
+                key={theatre.id}
+                className="cursor-pointer px-5 py-2 text-sm font-semibold text-rio-gold-light transition-colors first:rounded-l-[7px] last:rounded-r-[7px] hover:bg-rio-gold/10 hover:text-rio-gold has-checked:bg-rio-gold has-checked:text-rio-black has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-rio-gold"
+              >
+                <input
+                  type="radio"
+                  name="screenings-theatre"
+                  value={theatre.id}
+                  checked={theatreId === String(theatre.id)}
+                  onChange={() => updateParams({ theatreId: String(theatre.id) })}
+                  className="sr-only"
+                />
+                {theatre.label}
+              </label>
+            ))}
+          </fieldset>
+          <div className="w-full space-y-1 sm:w-64">
+            <label htmlFor="screening-search" className="block text-sm font-semibold text-rio-gold-light">
+              Search by title
             </label>
-          ))}
-        </fieldset>
+            <input
+              id="screening-search"
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                updateParams({ q: event.target.value });
+              }}
+              className="w-full rounded-lg border border-rio-gold/40 bg-rio-black px-3 py-2 text-white focus:border-rio-gold"
+            />
+          </div>
+        </div>
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
