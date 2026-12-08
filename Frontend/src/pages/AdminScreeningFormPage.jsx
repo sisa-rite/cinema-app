@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getAdminMovies } from "../api/adminMovies.js";
 import { getAdminHalls, getAdminScreening } from "../api/adminScreenings.js";
+import PrivateBadge from "../components/PrivateBadge.jsx";
+import PrivateScreeningSection from "../components/PrivateScreeningSection.jsx";
 import ScreeningForm from "../components/ScreeningForm.jsx";
 import StateMessage from "../components/StateMessage.jsx";
 import {
@@ -131,6 +133,16 @@ function ScreeningEditor({ id, listSearch, backLink }) {
           {formatTimeRange(screening)} · {formatHall(screening)} · {formatTickets(screening)}
         </p>
       )}
+      {screening && (!screening.published || screening.privateFor) && (
+        <p className="mt-3 flex flex-wrap gap-2">
+          {!screening.published && (
+            <span className="rounded-full border border-white/30 px-2.5 py-0.5 text-xs font-semibold text-white/70">
+              Hidden
+            </span>
+          )}
+          {screening.privateFor && <PrivateBadge companyName={screening.privateFor} />}
+        </p>
+      )}
       <div className="mt-8">
         <ScreeningForm
           screening={screening}
@@ -146,6 +158,11 @@ function ScreeningEditor({ id, listSearch, backLink }) {
           onLocked={reloadScreening}
         />
       </div>
+      {screening && (
+        <div className="mt-10">
+          <PrivateScreeningSection screening={screening} onChanged={setScreening} />
+        </div>
+      )}
     </div>
   );
 }

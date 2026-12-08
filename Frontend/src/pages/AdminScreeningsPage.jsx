@@ -7,6 +7,7 @@ import {
   updateScreening,
 } from "../api/adminScreenings.js";
 import DeleteScreeningDialog from "../components/DeleteScreeningDialog.jsx";
+import PrivateBadge from "../components/PrivateBadge.jsx";
 import StateMessage from "../components/StateMessage.jsx";
 import Toast from "../components/Toast.jsx";
 import {
@@ -113,6 +114,7 @@ function StatusBadges({ screening }) {
     <span className="flex flex-wrap gap-2">
       {screening.isPremiere && <Badge tone="red">Premiere</Badge>}
       {screening.published ? <Badge tone="gold">Published</Badge> : <Badge tone="muted">Hidden</Badge>}
+      {screening.privateFor && <PrivateBadge companyName={screening.privateFor} />}
     </span>
   );
 }
