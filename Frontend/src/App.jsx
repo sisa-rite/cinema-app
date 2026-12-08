@@ -23,6 +23,7 @@ import AdminCashiersPage from "./pages/AdminCashiersPage.jsx";
 import AdminCashierFormPage from "./pages/AdminCashierFormPage.jsx";
 import AdminHallsPage from "./pages/AdminHallsPage.jsx";
 import AdminHallSeatsPage from "./pages/AdminHallSeatsPage.jsx";
+import AdminCompanyRequestsPage from "./pages/AdminCompanyRequestsPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 
 const router = createBrowserRouter([
@@ -87,6 +88,7 @@ const router = createBrowserRouter([
           { path: "cashiers", element: <AdminCashiersPage /> },
           { path: "cashiers/new", element: <AdminCashierFormPage /> },
           { path: "cashiers/:id", element: <AdminCashierFormPage /> },
+          { path: "company-requests", element: <AdminCompanyRequestsPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },
