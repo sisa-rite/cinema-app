@@ -13,6 +13,7 @@ import StaffLoginLinksPage from "./pages/StaffLoginLinksPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import SignUpPage from "./pages/SignUpPage.jsx";
 import MyBookingsPage from "./pages/MyBookingsPage.jsx";
+import PrivateScreeningPage from "./pages/PrivateScreeningPage.jsx";
 import CashierPage from "./pages/CashierPage.jsx";
 import AdminMoviesPage from "./pages/AdminMoviesPage.jsx";
 import AdminMovieFormPage from "./pages/AdminMovieFormPage.jsx";
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
           { path: "/checkout/:reference", element: <CheckoutPage /> },
           { path: "/login", element: <LoginPage /> },
           { path: "/signup", element: <SignUpPage /> },
+          { path: "/private-screening", element: <PrivateScreeningPage /> },
           {
             path: "/my-bookings",
             element: (
