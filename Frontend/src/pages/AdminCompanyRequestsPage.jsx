@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { getCompanyRequests, updateCompanyRequest } from "../api/adminCompanyRequests.js";
-import CompanyRequestStatusBadge from "../components/CompanyRequestStatusBadge.jsx";
 import StateMessage from "../components/StateMessage.jsx";
+import Toast from "../components/Toast.jsx";
 import { formatDateTime } from "../utils/format.js";
 import { phoneHref } from "../utils/reservations.js";
 
@@ -20,27 +20,42 @@ function countNew(requests) {
   return requests.filter((request) => request.status === "new").length;
 }
 
-function StatusButton({ request, status, onToggle }) {
-  const label = request.status === "new" ? "Mark as handled" : "Mark as new";
-  return (
-    <button
-      type="button"
-      onClick={() => onToggle(request)}
-      disabled={status?.pending}
-      aria-label={`${label}: ${request.name}`}
-      className={OUTLINE_BUTTON_CLASSES}
-    >
-      {label}
-    </button>
-  );
+// New requests keep the API order (newest first); handled ones show the latest handled first,
+// so a request marked just now is on top of its section.
+function splitByStatus(requests) {
+  const newRequests = requests.filter((request) => request.status === "new");
+  const handled = requests
+    .filter((request) => request.status === "handled")
+    .sort((a, b) => Date.parse(b.handledAt ?? 0) - Date.parse(a.handledAt ?? 0));
+  return { newRequests, handled };
 }
 
-function RowError({ status }) {
-  if (!status?.error) return null;
+// A new request gets the button; a handled one only says when it was handled.
+function RequestAction({ request, status, onHandle }) {
+  if (request.status === "handled") {
+    return (
+      <p className="text-sm text-white/60">
+        Handled{request.handledAt && ` ${formatDateTime(request.handledAt)}`}
+      </p>
+    );
+  }
   return (
-    <p role="alert" className="text-sm text-red-300">
-      {status.error}
-    </p>
+    <>
+      <button
+        type="button"
+        onClick={() => onHandle(request)}
+        disabled={status?.pending}
+        aria-label={`Mark as handled: ${request.name}`}
+        className={OUTLINE_BUTTON_CLASSES}
+      >
+        {status?.pending ? "Saving…" : "Mark as handled"}
+      </button>
+      {status?.error && (
+        <p role="alert" className="text-sm text-red-300">
+          {status.error}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -89,7 +104,7 @@ function Wanted({ request }) {
   );
 }
 
-function RequestsTable({ requests, rowStatus, onToggle }) {
+function RequestsTable({ requests, rowStatus, onHandle }) {
   return (
     <table className="hidden w-full text-left text-sm md:table">
       <thead className="text-xs uppercase tracking-wide text-white/60">
@@ -110,9 +125,8 @@ function RequestsTable({ requests, rowStatus, onToggle }) {
             data-testid="company-request-row"
             className="border-t border-rio-gold/15 align-top"
           >
-            <th scope="row" className="space-y-1 py-3 pr-4 font-normal">
-              <p className="whitespace-nowrap text-white">{formatDateTime(request.createdAt)}</p>
-              <CompanyRequestStatusBadge request={request} />
+            <th scope="row" className="py-3 pr-4 font-normal whitespace-nowrap text-white">
+              {formatDateTime(request.createdAt)}
             </th>
             <td className="py-3 pr-4 text-white/75">{request.theatre.name}</td>
             <td className="py-3 pr-4">
@@ -122,8 +136,7 @@ function RequestsTable({ requests, rowStatus, onToggle }) {
               <Wanted request={request} />
             </td>
             <td className="space-y-1 py-3 text-right">
-              <StatusButton request={request} status={rowStatus[request.id]} onToggle={onToggle} />
-              <RowError status={rowStatus[request.id]} />
+              <RequestAction request={request} status={rowStatus[request.id]} onHandle={onHandle} />
             </td>
           </tr>
         ))}
@@ -132,7 +145,7 @@ function RequestsTable({ requests, rowStatus, onToggle }) {
   );
 }
 
-function RequestsCards({ requests, rowStatus, onToggle }) {
+function RequestsCards({ requests, rowStatus, onHandle }) {
   return (
     <ul className="space-y-3 md:hidden">
       {requests.map((request) => (
@@ -140,18 +153,35 @@ function RequestsCards({ requests, rowStatus, onToggle }) {
           key={request.id}
           className="space-y-3 rounded-2xl border border-rio-gold/20 bg-rio-surface p-4 text-sm"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CompanyRequestStatusBadge request={request} />
-            <span className="text-white/60">{formatDateTime(request.createdAt)}</span>
-          </div>
-          <p className="text-white/75">{request.theatre.name}</p>
+          <p className="text-white/60">
+            {formatDateTime(request.createdAt)} · {request.theatre.name}
+          </p>
           <Contact request={request} />
           <Wanted request={request} />
-          <StatusButton request={request} status={rowStatus[request.id]} onToggle={onToggle} />
-          <RowError status={rowStatus[request.id]} />
+          <div className="space-y-1">
+            <RequestAction request={request} status={rowStatus[request.id]} onHandle={onHandle} />
+          </div>
         </li>
       ))}
     </ul>
+  );
+}
+
+function RequestsSection({ id, title, emptyText, requests, rowStatus, onHandle }) {
+  return (
+    <section aria-labelledby={id} data-testid={id} className="space-y-4">
+      <h2 id={id} className="font-display text-2xl font-bold text-rio-gold-light">
+        {title} <span className="text-white/60">({requests.length})</span>
+      </h2>
+      {requests.length === 0 ? (
+        <p className="text-white/60">{emptyText}</p>
+      ) : (
+        <>
+          <RequestsTable requests={requests} rowStatus={rowStatus} onHandle={onHandle} />
+          <RequestsCards requests={requests} rowStatus={rowStatus} onHandle={onHandle} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -160,6 +190,9 @@ function AdminCompanyRequestsPage() {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ key: null, requests: [], failed: false });
   const [rowStatus, setRowStatus] = useState({});
+  // The handled request leaves the new section and its button with it, so this says where it went.
+  const [notice, setNotice] = useState("");
+  const dismissNotice = useCallback(() => setNotice(""), []);
   const isLoading = result.key !== attempt;
 
   useEffect(() => {
@@ -186,17 +219,18 @@ function AdminCompanyRequestsPage() {
     if (result.key !== null && !result.failed) setNewRequestCount(countNew(result.requests));
   }, [result, setNewRequestCount]);
 
-  // The row is updated in place; it moves to its sorted position on the next load.
-  async function toggleStatus(request) {
-    const status = request.status === "new" ? "handled" : "new";
+  // The sections are derived from the list, so the updated request moves to Handled right away.
+  async function markHandled(request) {
     setRowStatus((current) => ({ ...current, [request.id]: { pending: true, error: "" } }));
+    setNotice("");
     try {
-      const updated = await updateCompanyRequest(request.id, status);
+      const updated = await updateCompanyRequest(request.id, "handled");
       setResult((current) => ({
         ...current,
         requests: current.requests.map((item) => (item.id === updated.id ? updated : item)),
       }));
       setRowStatus((current) => ({ ...current, [request.id]: { pending: false, error: "" } }));
+      setNotice(`The request from ${request.name} was moved to Handled.`);
     } catch {
       setRowStatus((current) => ({
         ...current,
@@ -238,11 +272,26 @@ function AdminCompanyRequestsPage() {
   } else if (result.requests.length === 0) {
     content = <StateMessage title="No requests yet." role="status" />;
   } else {
+    const { newRequests, handled } = splitByStatus(result.requests);
     content = (
-      <>
-        <RequestsTable requests={result.requests} rowStatus={rowStatus} onToggle={toggleStatus} />
-        <RequestsCards requests={result.requests} rowStatus={rowStatus} onToggle={toggleStatus} />
-      </>
+      <div className="space-y-10">
+        <RequestsSection
+          id="new-requests"
+          title="New"
+          emptyText="No new requests."
+          requests={newRequests}
+          rowStatus={rowStatus}
+          onHandle={markHandled}
+        />
+        <RequestsSection
+          id="handled-requests"
+          title="Handled"
+          emptyText="No handled requests yet."
+          requests={handled}
+          rowStatus={rowStatus}
+          onHandle={markHandled}
+        />
+      </div>
     );
   }
 
@@ -254,6 +303,7 @@ function AdminCompanyRequestsPage() {
         request as handled.
       </p>
       <div className="mt-8">{content}</div>
+      <Toast message={notice} onDismiss={dismissNotice} />
     </div>
   );
 }

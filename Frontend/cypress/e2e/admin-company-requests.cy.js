@@ -8,8 +8,9 @@ import { logInAsAdmin } from "../support/staffLogin.js";
 const name = `E2E Request ${Date.now()}`;
 const BADGE = '[data-testid="new-requests-badge"]';
 
-function requestRow() {
-  return cy.contains('[data-testid="company-request-row"]', name);
+// The table row in the "new-requests" or "handled-requests" section.
+function requestRow(section) {
+  return cy.get(`[data-testid="${section}"]`).contains('[data-testid="company-request-row"]', name);
 }
 
 // The first upcoming Oulu screening, with its movie title, as the public API lists it.
@@ -27,7 +28,7 @@ function expectBadge(count) {
 }
 
 describe("Admin company requests", () => {
-  it("lists a new request with its details and marks it as handled and back", () => {
+  it("lists a new request with its details and moves it to Handled without a reload", () => {
     readApiOrigin().then((apiOrigin) => {
       findOuluScreening(apiOrigin).then((screening) => {
         cy.request("POST", `${apiOrigin}/api/company-requests`, {
@@ -45,8 +46,7 @@ describe("Admin company requests", () => {
         cy.location("pathname").should("eq", "/admin/company-requests");
         cy.title().should("eq", "Requests — Admin — Rio Theatres");
 
-        requestRow().within(() => {
-          cy.contains("New");
+        requestRow("new-requests").within(() => {
           cy.contains("Cinema RIO Oulu");
           cy.contains("Company Christmas party");
           cy.contains("Wish: Popcorn for everyone");
@@ -65,22 +65,20 @@ describe("Admin company requests", () => {
             expect(newCount).to.be.at.least(1);
 
             cy.intercept("PATCH", "**/api/admin/company-requests/*").as("updateRequest");
-            requestRow().contains("button", "Mark as handled").click();
-            cy.wait("@updateRequest").its("request.body").should("deep.equal", { status: "handled" });
-            requestRow().within(() => {
-              cy.contains("Handled");
-              cy.contains("New").should("not.exist");
-              cy.contains("button", "Mark as new");
+            cy.intercept("GET", "**/api/admin/company-requests").as("loadRequests");
+            requestRow("new-requests").contains("button", "Mark as handled").click();
+            cy.wait("@updateRequest").then(({ request, response }) => {
+              expect(request.body).to.deep.equal({ status: "handled" });
+              cy.contains('[role="status"]', `The request from ${name} was moved to Handled.`);
+              cy.get('[data-testid="new-requests"]').should("not.contain", name);
+              requestRow("handled-requests").within(() => {
+                cy.contains(`Handled ${formatDateTime(response.body.handledAt)}`);
+                cy.get("button").should("not.exist");
+              });
             });
+            // Moved by the page itself, not by loading the list again.
+            cy.get("@loadRequests.all").should("have.length", 0);
             expectBadge(newCount - 1);
-
-            requestRow().contains("button", "Mark as new").click();
-            cy.wait("@updateRequest").its("request.body").should("deep.equal", { status: "new" });
-            requestRow().within(() => {
-              cy.contains("New");
-              cy.contains("button", "Mark as handled");
-            });
-            expectBadge(newCount);
           });
       });
     });
