@@ -133,12 +133,22 @@ jobs:
           install: false
           config: baseUrl=http://127.0.0.1:4173
 
-      - name: Upload Cypress screenshots
-        if: failure()
+      - name: Collect NFR-005 responsive screenshots
+        if: always()
+        run: |
+          source=Frontend/cypress/screenshots/responsive.cy.js/nfr-005
+          target=Frontend/cypress/screenshots/nfr-005
+          if [ -d "$source" ]; then
+            mkdir -p "$target"
+            cp -R "$source"/. "$target"/
+          fi
+
+      - name: Upload NFR-005 responsive screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cypress-screenshots
-          path: Frontend/cypress/screenshots
+          name: nfr-005-responsive-screenshots
+          path: Frontend/cypress/screenshots/nfr-005
           if-no-files-found: ignore
 
       - name: Print server logs
