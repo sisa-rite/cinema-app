@@ -44,9 +44,9 @@ async function createScreening(hallId, movieId, { published, startsAt }) {
   return rows[0].id;
 }
 
-function validRequest(theatreId, overrides = {}) {
+function validRequest(city, overrides = {}) {
   return {
-    theatreId,
+    city,
     name: "  Example Company  ",
     email: "  COMPANY@example.test  ",
     phone: " +358 40 123 4567 ",
@@ -119,8 +119,7 @@ test(
     assert.ok(oulu);
     assert.ok(tampere);
     const { rows: [unusedIds] } = await pool.query(
-      `SELECT (SELECT COALESCE(MAX(id), 0) + 1 FROM theatres) AS theatre_id,
-              (SELECT COALESCE(MAX(id), 0) + 1 FROM screenings) AS screening_id`,
+      "SELECT COALESCE(MAX(id), 0) + 1 AS screening_id FROM screenings",
     );
 
     const startsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -156,7 +155,7 @@ test(
     const screenedRequest = await request(app)
       .post("/api/company-requests")
       .send(
-        validRequest(oulu.theatre_id, {
+        validRequest("oulu", {
           screeningId,
           purpose: "   ",
         }),
@@ -170,7 +169,7 @@ test(
     const wishRequest = await request(app)
       .post("/api/company-requests")
       .send(
-        validRequest(tampere.theatre_id, {
+        validRequest(" Tampere ", {
           wish: "  A film of our choice in March  ",
           purpose: "  Birthday  ",
         }),
@@ -181,7 +180,7 @@ test(
     const thirdRequest = await request(app)
       .post("/api/company-requests")
       .send(
-        validRequest(oulu.theatre_id, {
+        validRequest("oulu", {
           screeningId,
           wish: "An evening screening",
         }),
@@ -189,11 +188,11 @@ test(
     assert.equal(thirdRequest.status, 201);
     companyRequestIds.push(thirdRequest.body.id);
 
-    const successFields = validRequest(oulu.theatre_id, {
+    const successFields = validRequest("oulu", {
       screeningId,
     });
-    for (const field of ["name", "email", "phone", "theatreId"]) {
-      const missingField = validRequest(oulu.theatre_id, {
+    for (const field of ["name", "email", "phone", "city"]) {
+      const missingField = validRequest("oulu", {
         wish: "An event",
       });
       delete missingField[field];
@@ -205,7 +204,7 @@ test(
     assert.equal(requiredMissing.status, 400);
     assert.deepEqual(
       Object.keys(requiredMissing.body.error.details.fields).sort(),
-      ["email", "name", "phone", "screeningId", "theatreId"],
+      ["city", "email", "name", "phone", "screeningId"],
     );
     await assertValidation(
       { ...successFields, email: "invalid-email" },
@@ -224,42 +223,49 @@ test(
       "purpose",
     );
     await assertValidation(
-      { ...validRequest(oulu.theatre_id), wish: "x".repeat(1001) },
+      { ...validRequest("oulu"), wish: "x".repeat(1001) },
       "wish",
     );
-    await assertValidation(validRequest(oulu.theatre_id), "screeningId");
+    await assertValidation(validRequest("oulu"), "screeningId");
     await assertValidation(
-      validRequest(unusedIds.theatre_id, { wish: "Any film" }),
-      "theatreId",
+      validRequest("helsinki", { wish: "Any film" }),
+      "city",
     );
     await assertValidation(
-      validRequest(2_147_483_648, { wish: "Any film" }),
-      "theatreId",
+      validRequest(1, { wish: "Any film" }),
+      "city",
     );
     await assertValidation(
-      validRequest(oulu.theatre_id, { screeningId: unusedIds.screening_id }),
+      validRequest(undefined, {
+        theatreId: oulu.theatre_id,
+        wish: "Any film",
+      }),
+      "city",
+    );
+    await assertValidation(
+      validRequest("oulu", { screeningId: unusedIds.screening_id }),
       "screeningId",
     );
     await assertValidation(
-      validRequest(oulu.theatre_id, { screeningId: 2_147_483_648 }),
+      validRequest("oulu", { screeningId: 2_147_483_648 }),
       "screeningId",
     );
     await assertValidation(
-      validRequest(oulu.theatre_id, { screeningId: unpublishedScreeningId }),
+      validRequest("oulu", { screeningId: unpublishedScreeningId }),
       "screeningId",
     );
     await assertValidation(
-      validRequest(oulu.theatre_id, { screeningId: startedScreeningId }),
+      validRequest("oulu", { screeningId: startedScreeningId }),
       "screeningId",
     );
     await assertValidation(
-      validRequest(oulu.theatre_id, {
+      validRequest("oulu", {
         screeningId: otherTheatreScreeningId,
       }),
       "screeningId",
     );
     await assertValidation(
-      validRequest(oulu.theatre_id, { screeningId: privateScreeningId }),
+      validRequest("oulu", { screeningId: privateScreeningId }),
       "screeningId",
     );
 

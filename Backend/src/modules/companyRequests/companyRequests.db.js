@@ -1,11 +1,11 @@
 import pool from "../../db.js";
 
-export async function findTheatre(id) {
+export async function findTheatreByCity(city) {
   const { rows } = await pool.query(
     `SELECT id
      FROM theatres
-     WHERE id = $1 AND LOWER(city) IN ('oulu', 'tampere')`,
-    [id],
+     WHERE LOWER(city) = $1`,
+    [city],
   );
   return rows[0] ?? null;
 }

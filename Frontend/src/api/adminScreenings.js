@@ -1,6 +1,6 @@
 import { apiFor } from "./client.js";
 
-const { apiDelete, apiGet, apiPatch, apiPost } = apiFor("admin");
+const { apiDelete, apiGet, apiPatch, apiPost, apiPut } = apiFor("admin");
 
 export function getAdminScreenings({ from, to, theatreId }, { signal } = {}) {
   const params = new URLSearchParams({ from, to });
@@ -26,4 +26,12 @@ export function deleteScreening(id) {
 
 export function getAdminHalls({ signal } = {}) {
   return apiGet("/api/admin/halls", { signal });
+}
+
+export function makeScreeningPrivate(id, companyName) {
+  return apiPut(`/api/admin/screenings/${encodeURIComponent(id)}/private`, { companyName });
+}
+
+export function releasePrivateScreening(id) {
+  return apiDelete(`/api/admin/screenings/${encodeURIComponent(id)}/private`);
 }

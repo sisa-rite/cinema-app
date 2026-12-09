@@ -1,7 +1,7 @@
 import {
   findCompanyRequest,
   findEligibleScreening,
-  findTheatre,
+  findTheatreByCity,
   insertCompanyRequest,
   listCompanyRequests,
   updateCompanyRequestStatus,
@@ -9,6 +9,7 @@ import {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_DATABASE_ID = 2_147_483_647;
+const CITIES = ["oulu", "tampere"];
 
 export class CompanyRequestsServiceError extends Error {
   constructor(status, code, message, details) {
@@ -70,10 +71,13 @@ function validateCreateFields(body) {
     fields.phone = "Phone must be 6–20 characters using digits, spaces, +, -, ( )";
   }
 
-  if (!parsePositiveId(body.theatreId)) {
-    fields.theatreId = "Must be a positive integer";
+  const city = trimmedString(body.city)?.toLowerCase();
+  if (!city) {
+    fields.city = "This field is required";
+  } else if (!CITIES.includes(city)) {
+    fields.city = "Must be 'oulu' or 'tampere'";
   } else {
-    values.theatreId = body.theatreId;
+    values.city = city;
   }
 
   for (const field of ["purpose", "wish"]) {
@@ -160,9 +164,9 @@ function toCompanyRequest(row) {
 
 export async function createCompanyRequest(body) {
   const values = validateCreateFields(body);
-  if (!(await findTheatre(values.theatreId))) {
-    throw validationError({ theatreId: "Unknown theatre" });
-  }
+  const theatre = await findTheatreByCity(values.city);
+  if (!theatre) throw validationError({ city: "Unknown theatre" });
+  values.theatreId = theatre.id;
   if (
     values.screeningId !== null &&
     !(await findEligibleScreening(values.screeningId, values.theatreId))

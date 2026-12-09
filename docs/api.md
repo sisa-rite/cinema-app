@@ -77,7 +77,7 @@ Request:
 
 ```json
 {
-  "theatreId": 1,
+  "city": "oulu",
   "name": "Example Company",
   "email": "events@example.com",
   "phone": "+358 40 123 4567",
@@ -87,19 +87,20 @@ Request:
 }
 ```
 
-`theatreId`, `name`, `email` and `phone` are required. The theatre must be
-Oulu or Tampere. `purpose`, `screeningId` and `wish` are optional; at least one
+`city`, `name`, `email` and `phone` are required. `city` is `oulu` or
+`tampere` (case-insensitive), as in the other public endpoints; the theatre is
+looked up by it. `purpose`, `screeningId` and `wish` are optional; at least one
 of `screeningId` or `wish` must be provided. `name` is limited to 100
 characters, `purpose` to 500, and `wish` to 1000. E-mail must use the
 registration e-mail format. Phone must contain 6–20 digits, spaces, `+`, `-`,
 or parentheses. Strings are trimmed and empty optional strings are stored as
 `null`. A selected screening must exist, be published, not have started, and
-belong to the selected theatre.
+belong to the theatre of the selected city.
 
 Validation errors return `400 VALIDATION_ERROR` with the invalid field names
 in `error.details.fields`; missing both screening options is reported on
-`screeningId`. Unknown theatres and ineligible screenings are also validation
-errors.
+`screeningId`. A missing or unknown city is reported on `city`; ineligible
+screenings are reported on `screeningId`.
 
 Response `201`:
 

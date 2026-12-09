@@ -51,7 +51,7 @@ function SummaryLine({ count, label, price }) {
   );
 }
 
-function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onBack }) {
+function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onPrivate, onBack }) {
   const selection = useSeatSelection(initialData, initialLoadedAt);
   const [step, setStep] = useState("seats");
   const [email, setEmail] = useState("");
@@ -121,6 +121,8 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
 
       if (code === "SALES_CLOSED") {
         onSalesClosed();
+      } else if (code === "SCREENING_PRIVATE") {
+        onPrivate();
       } else if (code === "SEATS_UNAVAILABLE") {
         const takenIds = error.details?.seatIds ?? [];
         setSale({ ...IDLE_SALE, alert: { text: takenSeatsMessage(seats, takenIds), retry: false } });
@@ -306,7 +308,7 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
 }
 
 // FR-029 steps 2 and 3: the public seat map of the screening, ticket types, optional e-mail, sale.
-function SaleSeatStep({ screeningId, onSold, onSalesClosed, onBack }) {
+function SaleSeatStep({ screeningId, onSold, onSalesClosed, onPrivate, onBack }) {
   const seatMap = useScreeningSeats(screeningId);
 
   if (seatMap.isLoading) {
@@ -350,6 +352,7 @@ function SaleSeatStep({ screeningId, onSold, onSalesClosed, onBack }) {
       initialLoadedAt={seatMap.loadedAt}
       onSold={onSold}
       onSalesClosed={onSalesClosed}
+      onPrivate={onPrivate}
       onBack={onBack}
     />
   );
