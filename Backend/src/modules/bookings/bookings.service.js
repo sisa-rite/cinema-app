@@ -30,8 +30,6 @@ import {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-// BR-005: one booking has at most 10 tickets, seats and wheelchair spaces together.
-const MAX_TICKETS = 10;
 const MAX_RESERVED_TICKETS_PER_SCREENING = 6;
 
 export class BookingsServiceError extends Error {
@@ -69,18 +67,17 @@ function validateBookingBody(body, { isCustomer, cashierSale = false }) {
   const wheelchairSpaces = body.wheelchairSpaces ?? 0;
   const wheelchairValid =
     Number.isSafeInteger(wheelchairSpaces) &&
-    wheelchairSpaces >= 0 &&
-    wheelchairSpaces <= MAX_TICKETS;
+    wheelchairSpaces >= 0;
 
   if (!wheelchairValid) {
-    fields.wheelchairSpaces = "Wheelchair spaces must be a whole number from 0 to 10";
+    fields.wheelchairSpaces = "Wheelchair spaces must be a whole number of 0 or more";
   }
   if (!seatIdsValid) {
-    fields.seatIds = "Select 1 to 10 unique seats";
+    fields.seatIds = "Select unique seats";
   } else if (wheelchairValid) {
     const ticketCount = body.seatIds.length + wheelchairSpaces;
-    if (ticketCount < 1 || ticketCount > MAX_TICKETS) {
-      fields.seatIds = "Select 1 to 10 tickets in total";
+    if (ticketCount < 1) {
+      fields.seatIds = "Select at least 1 ticket";
     }
   }
   if (
@@ -278,7 +275,30 @@ async function createBookingRecord({
     await client.query("BEGIN");
     try {
       if (userId !== null) await lockCustomer(client, userId);
-      if (wheelchairSpaces > 0) await lockScreening(client, screeningId);
+      const lockedScreening = await lockScreening(client, screeningId);
+      if (!lockedScreening) {
+        throw new BookingsServiceError(
+          404,
+          "SCREENING_NOT_FOUND",
+          "The requested screening was not found.",
+        );
+      }
+      if (lockedScreening.private_for !== null) {
+        throw new BookingsServiceError(
+          cashierId === null ? 404 : 409,
+          cashierId === null ? "SCREENING_NOT_FOUND" : "SCREENING_PRIVATE",
+          cashierId === null
+            ? "The requested screening was not found."
+            : "This screening is private and cannot be sold.",
+        );
+      }
+      if (lockedScreening.sales_closed) {
+        throw new BookingsServiceError(
+          409,
+          "SALES_CLOSED",
+          "Sales for this screening have closed.",
+        );
+      }
       await lockSeats(client, seatIds);
 
       const expiredBookingIds = await expireExpiredScreeningBookings(
@@ -386,13 +406,6 @@ async function findScreeningForBooking(screeningId, theatreId = null) {
       404,
       "SCREENING_NOT_FOUND",
       "The requested screening was not found.",
-    );
-  }
-  if (screening.sales_closed) {
-    throw new BookingsServiceError(
-      409,
-      "SALES_CLOSED",
-      "Sales for this screening have closed.",
     );
   }
   return screening;
@@ -591,7 +604,7 @@ export async function reserveBooking(reference, userId) {
         throw new BookingsServiceError(
           409,
           "RESERVATION_LIMIT",
-          "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+          "You can reserve at most 6 seats per screening. Pay now or call the theatre to reserve more.",
           {
             limit: MAX_RESERVED_TICKETS_PER_SCREENING,
             alreadyReserved,

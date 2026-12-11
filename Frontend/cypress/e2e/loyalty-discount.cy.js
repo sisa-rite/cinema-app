@@ -123,10 +123,18 @@ describe("Loyalty discount", () => {
         // A new seat is an adult ticket, so the discount position can be used.
         cy.get(AVAILABLE_SEATS).first().click();
         cy.get('[data-testid="loyalty-hint"]').should("contain", IN_ORDER_HINT);
+        let previewTotal;
+        cy.get('[data-testid="selection-total"]')
+          .invoke("text")
+          .then((text) => {
+            previewTotal = text;
+          });
 
         continueAndHold().then((booking) => {
           const discounted = booking.seats.filter((seat) => seat.discountNote);
           expect(discounted, "one discounted seat").to.have.length(1);
+          // The seat page's total already includes the discount the backend gives.
+          expect(previewTotal, "seat page total").to.eq(formatPrice(booking.totalPrice));
 
           cy.get('[data-testid="discount-badge"]')
             .should("have.length", 1)

@@ -13,6 +13,7 @@ import StaffLoginLinksPage from "./pages/StaffLoginLinksPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import SignUpPage from "./pages/SignUpPage.jsx";
 import MyBookingsPage from "./pages/MyBookingsPage.jsx";
+import PrivateScreeningPage from "./pages/PrivateScreeningPage.jsx";
 import CashierPage from "./pages/CashierPage.jsx";
 import AdminMoviesPage from "./pages/AdminMoviesPage.jsx";
 import AdminMovieFormPage from "./pages/AdminMovieFormPage.jsx";
@@ -22,6 +23,7 @@ import AdminCashiersPage from "./pages/AdminCashiersPage.jsx";
 import AdminCashierFormPage from "./pages/AdminCashierFormPage.jsx";
 import AdminHallsPage from "./pages/AdminHallsPage.jsx";
 import AdminHallSeatsPage from "./pages/AdminHallSeatsPage.jsx";
+import AdminCompanyRequestsPage from "./pages/AdminCompanyRequestsPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 
 const router = createBrowserRouter([
@@ -42,6 +44,7 @@ const router = createBrowserRouter([
           { path: "/checkout/:reference", element: <CheckoutPage /> },
           { path: "/login", element: <LoginPage /> },
           { path: "/signup", element: <SignUpPage /> },
+          { path: "/private-screening", element: <PrivateScreeningPage /> },
           {
             path: "/my-bookings",
             element: (
@@ -85,6 +88,7 @@ const router = createBrowserRouter([
           { path: "cashiers", element: <AdminCashiersPage /> },
           { path: "cashiers/new", element: <AdminCashierFormPage /> },
           { path: "cashiers/:id", element: <AdminCashierFormPage /> },
+          { path: "company-requests", element: <AdminCompanyRequestsPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

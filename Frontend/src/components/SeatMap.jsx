@@ -51,7 +51,6 @@ function SeatMap({
   selectedIds = [],
   onToggle,
   hallName,
-  maxSelected = 10,
   readOnly = false,
   mode = "booking",
   highlightedIds = [],
@@ -60,7 +59,6 @@ function SeatMap({
   const labels = isAdmin ? ADMIN_STATE_LABELS : STATE_LABELS;
   const selected = new Set(selectedIds);
   const highlighted = new Set(highlightedIds);
-  const limitReached = !readOnly && !isAdmin && selected.size >= maxSelected;
   const columns = Math.max(...seats.map((seat) => seat.posX));
   const rows = Math.max(...seats.map((seat) => seat.posY));
   const rowNumbers = new Map(seats.map((seat) => [seat.posY, seat.rowNumber]));
@@ -119,10 +117,9 @@ function SeatMap({
           {seats.map((seat) => {
             const isSelected = selected.has(seat.id);
             const visualState = isSelected ? "selected" : seat.state;
-            const isBlockedByLimit = seat.state === "available" && !isSelected && limitReached;
             const isDisabled = isAdmin
               ? seat.state === "owner"
-              : readOnly || seat.state !== "available" || isBlockedByLimit;
+              : readOnly || seat.state !== "available";
             const isHighlighted = highlighted.has(seat.id);
             const ownerTitle = isAdmin ? "The owner’s seat cannot be blocked" : "Reserved for the owner";
 
@@ -150,7 +147,7 @@ function SeatMap({
                 <SeatIcon
                   state={visualState}
                   number={seat.seatNumber}
-                  className={`${isSelected ? "seat-pop" : ""} ${isBlockedByLimit ? "opacity-40" : ""}`}
+                  className={isSelected ? "seat-pop" : ""}
                 />
                 {!isDisabled && (
                   <span
@@ -195,9 +192,6 @@ function SeatMap({
           </div>
         </div>
       </div>
-      <p role="status" className="mt-2 min-h-5 text-center text-sm text-rio-gold-light">
-        {limitReached ? `You can select up to ${maxSelected} seats.` : ""}
-      </p>
     </div>
   );
 }

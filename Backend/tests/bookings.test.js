@@ -88,11 +88,6 @@ test(
   async () => {
     const invalidRequests = [
       { seatIds: [], email: "guest@example.com", field: "seatIds" },
-      {
-        seatIds: Array.from({ length: 11 }, (_, index) => index + 1),
-        email: "guest@example.com",
-        field: "seatIds",
-      },
       { seatIds: [1, 1], email: "guest@example.com", field: "seatIds" },
       { seatIds: [1], email: "not-an-email", field: "email" },
       {
@@ -185,6 +180,20 @@ test(
         "held",
       );
     }
+  },
+);
+
+test(
+  "POST /api/bookings holds more than 10 seats in one booking",
+  { skip: !hasDatabase },
+  async () => {
+    const screening = await findScreening();
+    const seatIds = await findAvailableSeats(screening.id, 15);
+    const response = await holdSeats(screening.id, seatIds);
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.status, "held");
+    assert.equal(response.body.seats.length, 15);
   },
 );
 

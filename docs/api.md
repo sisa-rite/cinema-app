@@ -47,6 +47,8 @@ Sections written before Sprint 5 use requirement IDs from specification v0.3; fr
 | 409 | `MOVIE_NOT_PUBLISHED` | Publishing a screening of an unpublished movie |
 | 409 | `SCREENING_OVERLAP` | The hall is already used at that time; `details.screeningIds` lists the conflicting screenings |
 | 409 | `SCREENING_HAS_BOOKINGS` | Changing or deleting a screening that already has tickets |
+| 409 | `SCREENING_HAS_TICKETS` | Making a screening private when it has valid tickets; `details.ticketCount` is the number of tickets |
+| 409 | `SCREENING_PRIVATE` | A cashier tried to sell tickets for a private screening |
 | 409 | `MOVIE_HAS_BOOKINGS` | Hiding a movie that has upcoming screenings with tickets (held, reserved or paid) |
 | 500 | `INTERNAL_ERROR` | Unexpected error; details only in the server log |
 
@@ -59,6 +61,99 @@ Sections written before Sprint 5 use requirement IDs from specification v0.3; fr
   Each screening has `basePrice`, `isPremiere` and `prices` (`{ "adult": 14.38, "child": 7.19 }` for a 12.50 € premiere) — the ticket prices after the pricing rules (see "Pricing — FR-021"). Show `prices.adult`, not `basePrice`, to customers; `basePrice` stays for compatibility.
 
 Full response examples: README → API.
+
+## Company requests — FR-036
+
+Anyone can request a private whole-screening event without an account. An admin
+contacts the requester and marks the request as handled. The request API does
+not approve or decline requests; making a screening private is a separate
+admin action (FR-037).
+
+### `POST /api/company-requests`
+
+Public; no token is needed.
+
+Request:
+
+```json
+{
+  "city": "oulu",
+  "name": "Example Company",
+  "email": "events@example.com",
+  "phone": "+358 40 123 4567",
+  "purpose": "Company event",
+  "screeningId": 42,
+  "wish": null
+}
+```
+
+`city`, `name`, `email` and `phone` are required. `city` is `oulu` or
+`tampere` (case-insensitive), as in the other public endpoints; the theatre is
+looked up by it. `purpose`, `screeningId` and `wish` are optional; at least one
+of `screeningId` or `wish` must be provided. `name` is limited to 100
+characters, `purpose` to 500, and `wish` to 1000. E-mail must use the
+registration e-mail format. Phone must contain 6–20 digits, spaces, `+`, `-`,
+or parentheses. Strings are trimmed and empty optional strings are stored as
+`null`. A selected screening must exist, be published, not have started, and
+belong to the theatre of the selected city.
+
+Validation errors return `400 VALIDATION_ERROR` with the invalid field names
+in `error.details.fields`; missing both screening options is reported on
+`screeningId`. A missing or unknown city is reported on `city`; ineligible
+screenings are reported on `screeningId`.
+
+Response `201`:
+
+```json
+{ "id": 12, "status": "new", "createdAt": "2026-12-07T09:30:00.000Z" }
+```
+
+### `GET /api/admin/company-requests`
+
+Admin only. Returns requests with `new` status first, then newest first.
+
+```json
+[
+  {
+    "id": 12,
+    "status": "new",
+    "createdAt": "2026-12-07T09:30:00.000Z",
+    "handledAt": null,
+    "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" },
+    "name": "Example Company",
+    "email": "events@example.com",
+    "phone": "+358 40 123 4567",
+    "purpose": "Company event",
+    "wish": null,
+    "screening": {
+      "id": 42,
+      "startsAt": "2026-12-20T15:00:00.000Z",
+      "hall": { "id": 1, "name": "Hall 1" },
+      "movie": { "id": 3, "title": "Example Movie" }
+    }
+  }
+]
+```
+
+`screening` is `null` for wish-only requests and can become `null` if the
+selected screening is later deleted; `purpose`, `wish` and `handledAt` may
+also be `null`.
+
+### `PATCH /api/admin/company-requests/:id`
+
+Admin only. Set status to `handled` after contacting the requester, or back to
+`new` to clear the handling timestamp and admin. There is no approve or decline
+status.
+
+Request:
+
+```json
+{ "status": "handled" }
+```
+
+Response `200`: the updated item in the same shape as the admin list. Invalid
+path IDs return `400 INVALID_ID`; invalid statuses return `400
+VALIDATION_ERROR`; a missing request returns `404 COMPANY_REQUEST_NOT_FOUND`.
 
 ---
 
@@ -124,8 +219,8 @@ Request:
 Validation (`400 VALIDATION_ERROR`, `details.fields`):
 - `screeningId`: positive integer.
 - `seatIds`: array of unique positive integers; may be empty when `wheelchairSpaces` > 0.
-- `wheelchairSpaces`: optional, whole number 0–10 (default 0).
-- `seatIds` + `wheelchairSpaces` together: 1–10 tickets (BR-005) → otherwise the error is on `seatIds`.
+- `wheelchairSpaces`: optional, whole number ≥ 0 (default 0); more than the free wheelchair spaces → `409 WHEELCHAIR_SPACES_UNAVAILABLE`.
+- `seatIds` + `wheelchairSpaces` together: at least 1 ticket → otherwise the error is on `seatIds`. There is no upper limit: a booking can take every available seat (only reserving is limited, see "Reservation limit").
 - `childTickets`: optional, whole number from 0 to the number of seats (default 0). The last `childTickets` seats get a child ticket; which seat it is does not matter for the price.
 - `email`: required for guests, valid e-mail format, max 254 characters, stored lowercase. With a customer token it is optional and ignored.
 
@@ -183,7 +278,7 @@ Rules:
    - `reserved` with `payment_deadline > now()`.
 
    Cancelled and expired bookings do not count (they have no tickets anyway). Guest bookings with the same e-mail do not count.
-5. **Positions:** the new booking's tickets get positions `count + 1 … count + n`. Every position divisible by 10 is a discount. One booking has at most 10 tickets (BR-005), so it contains at most one such position.
+5. **Positions:** the new booking's tickets get positions `count + 1 … count + n`. Every position divisible by 10 is a discount. A booking has no ticket limit, so it can contain several such positions (e.g. 25 tickets from 0 → positions 10 and 20 → 2 discounts); each one goes to the next eligible ticket in the order of rule 6. Discount positions beyond the eligible tickets are lost.
 6. **Which ticket gets it:** child tickets count toward the positions but never get the discount. If the booking contains a discount position, the discount goes to the first eligible ticket in this order: adult seat tickets (by `rowNumber`, then `seatNumber`), then wheelchair spaces. Only when the booking has nothing but child tickets is that discount lost. Which ticket gets it does not change the count or the positions of later discounts.
 7. **Price:** discounted price = the ticket's unrounded normal price (`basePrice`, × 1.15 for a premiere, FR-021) × 0.5, rounded to 0.01 € once at the end — the same calculation as the child price in `pricing.js`. Example: premiere, base 12.50 € → 14.375 × 0.5 = 7.1875 → 7.19 €. Wheelchair spaces can get it (they cost an adult ticket, BR-014).
 8. **Storage:** the discounted ticket stores `tickets.discount_note = 'Every 10th ticket −50 %'` and `tickets.price` = the discounted price. `totalPrice` = the sum of the ticket prices, as before. In responses: `seats[].discountNote` for seats, `wheelchairDiscounts` for wheelchair spaces.
@@ -195,7 +290,7 @@ Examples (base price 12.50 €, no premiere → adult 12.50 €, child 6.25 €)
 - 0 so far, buys 10 tickets (8 adult + 2 child) → positions 1–10 → position 10 is a discount and goes to the first adult seat (rule 6) → 7 × 12.50 € + 6.25 € + 2 × 6.25 € = 106.25 €.
 - 9 so far, buys 1 child ticket → position 10 falls on a child ticket and the booking has no other ticket → no discount, 6.25 €. The next ticket is position 11.
 
-`GET /api/screenings/:id/seats` `prices` and the movie `prices` never include this discount; the frontend shows the hint from `GET /api/me/loyalty`, and the price returned by `POST /api/bookings` is the real one.
+`GET /api/screenings/:id/seats` `prices` and the movie `prices` never include this discount; the frontend shows the hint from `GET /api/me/loyalty` and adds the discounts to the seat page's total with the same rules (positions, rule 6, child price), so the preview matches the backend also with 2 or more discounts. The price returned by `POST /api/bookings` is the real one.
 
 ### `GET /api/bookings/:reference?email=guest@example.com`
 
@@ -350,7 +445,7 @@ Rules (checked in this order, inside ONE transaction; the transaction first lock
 4. Not `held`, or `hold_expires_at <= now()` → `409 HOLD_EXPIRED`.
 5. The screening has started (`starts_at <= now()`) → `409 SALES_CLOSED`.
 6. `now() > starts_at − 2 hours` → `409 RESERVATION_CLOSED`, message `"Reservations close 2 hours before the screening. Pay now instead."` The hold stays valid, so the customer can still pay it.
-7. **Reservation limit** (see "Reservation limit — FR-021, FR-022" below): `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT`, message `"You can reserve at most 6 seats per screening. Pay now or call the cinema."`, `details: { "limit": 6, "alreadyReserved": 4, "requested": 3 }`. The hold stays valid, so the customer can still pay it.
+7. **Reservation limit** (see "Reservation limit — FR-021, FR-022" below): `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT`, message `"You can reserve at most 6 seats per screening. Pay now or call the theatre to reserve more."`, `details: { "limit": 6, "alreadyReserved": 4, "requested": 3 }`. The hold stays valid, so the customer can still pay it.
 8. `UPDATE bookings SET status = 'reserved', payment_deadline = starts_at − interval '2 hours'`. `hold_expires_at` is not changed (kept as history). Response `200`: the booking.
 - The tickets stay; the seats are now `sold` on the seat map until the reservation is paid, cancelled or expires.
 - `paymentDeadline` is computed by the server from the screening, never sent by the client.
@@ -361,7 +456,7 @@ A customer may hold at most **6 reserved tickets per screening**.
 1. **What counts:** tickets (seats and wheelchair spaces, adult and child) of the customer's bookings (`bookings.user_id`) for the same screening with status `reserved` and `payment_deadline > now()`, excluding the booking being reserved → `alreadyReserved`. The tickets of the booking being reserved → `requested`.
 2. **Check:** `alreadyReserved + requested > 6` → `409 RESERVATION_LIMIT` (rule 7 of `/reserve`). Exactly 6 is allowed.
 3. **Concurrency:** `/reserve` locks the user row before the booking row (rules above), so two parallel reservations of the same customer are counted one after the other. This is the same lock order as `POST /api/bookings` (user row first).
-4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) stay limited to 10 tickets per booking. Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
+4. **Not affected:** holds (`POST /api/bookings`) and immediate payment (`/pay`) have no ticket limit — more than 6 tickets can always be paid right away, or reserved by calling the theatre. Paid bookings and holds do not count toward the 6. Cashier sales (FR-029) are not limited by it.
 
 Error response:
 
@@ -369,7 +464,7 @@ Error response:
 {
   "error": {
     "code": "RESERVATION_LIMIT",
-    "message": "You can reserve at most 6 seats per screening. Pay now or call the cinema.",
+    "message": "You can reserve at most 6 seats per screening. Pay now or call the theatre to reserve more.",
     "details": { "limit": 6, "alreadyReserved": 4, "requested": 3 }
   }
 }
@@ -494,7 +589,8 @@ Response `200`:
 - Logged in as a customer: the e-mail step is skipped or prefilled read-only (account e-mail).
 - Checkout offers "Pay now" and "Reserve and pay later". "Reserve and pay later" is shown only to logged-in customers; a guest sees "Log in to reserve", which leads to the login and back to seat selection (a new hold is created after login — a guest hold cannot be reserved).
 - "Reserve and pay later" is disabled with an explanation when less than 2 hours remain before the screening (`RESERVATION_CLOSED` is the server check).
-- "Reserve and pay later" is also disabled when more than 6 tickets (seats + wheelchair spaces) are selected, with the text "You can reserve at most 6 seats per screening. Pay now or call the cinema." and the theatre's phone number (from `src/config/theatres.js`). On `409 RESERVATION_LIMIT` (earlier reservations of the same screening count too) show the same text and phone number; "Pay now" stays available.
+- "Reserve and pay later" is also disabled when more than 6 tickets (seats + wheelchair spaces) are selected, with the text "Want to reserve more than 6 seats? Pay right away, or call us to reserve them: <phone>" (the theatre's phone number from `src/config/theatres.js` as a `tel:` link). On `409 RESERVATION_LIMIT` (earlier reservations of the same screening count too) show the same text and phone number; "Pay now" stays available.
+- On the seat page a logged-in customer with 7 or more selected tickets sees an informational (gold, not red) notice: "Want to reserve more than 6 seats? Pay right away at checkout, or call us to reserve them: <phone>". Guests and the cashier do not see it.
 - After reserving, show the payment deadline in Helsinki time.
 - My bookings shows the deadline in Helsinki time, "Pay now" (goes to payment with `acceptNoRefund`) and "Cancel reservation" (with a confirmation dialog). "Cancel reservation" is shown only for `reserved` bookings.
 
@@ -694,7 +790,7 @@ Rules (checked in this order, inside ONE transaction; the booking is loaded join
 The screenings the cashier can sell for.
 
 - `date`: optional, `YYYY-MM-DD` in Helsinki time; default = today in Helsinki. Invalid → `400 VALIDATION_ERROR`, `details.fields.date`.
-- Returns published screenings of published movies in the cashier's theatre on that Helsinki day that have not started (`starts_at > now()`), sorted by `startsAt`. A past date returns an empty list.
+- Returns published screenings of published movies, plus all private screenings, in the cashier's theatre on that Helsinki day that have not started (`starts_at > now()`), sorted by `startsAt`. A past date returns an empty list.
 
 Response `200`:
 
@@ -708,6 +804,7 @@ Response `200`:
       "hallName": "Hall 1",
       "basePrice": 12.5,
       "isPremiere": false,
+      "privateFor": null,
       "prices": { "adult": 12.5, "child": 6.25 },
       "movie": { "id": 3, "title": "Dune: Part Two", "ageRating": "K-12" },
       "hall": { "id": 1, "name": "Hall 1" }
@@ -718,6 +815,7 @@ Response `200`:
 
 - Item = the screening item of `GET /api/movies/:id` (`id`, `startsAt`, `theatreName`, `hallName`, `basePrice`, `isPremiere`, `prices`) plus `movie` and `hall`.
 - The seat map for a sale is the public `GET /api/screenings/:id/seats` (no cashier version).
+- `privateFor` is `null` for a public screening, or the company name when it has been reserved privately. Cashiers see private screenings in this list but cannot sell them.
 
 ### `POST /api/cashier/sales` — FR-029
 
@@ -729,7 +827,7 @@ Request:
 { "screeningId": 57, "seatIds": [220, 221, 222], "childTickets": 1, "wheelchairSpaces": 0, "email": "walkin@example.com" }
 ```
 
-Validation (`400 VALIDATION_ERROR`, `details.fields`): as `POST /api/bookings` (`screeningId`, `seatIds`, `wheelchairSpaces`, `childTickets`, 1–10 tickets), except:
+Validation (`400 VALIDATION_ERROR`, `details.fields`): as `POST /api/bookings` (`screeningId`, `seatIds`, `wheelchairSpaces`, `childTickets`, at least 1 ticket, no upper limit), except:
 - `email`: OPTIONAL — only when the customer wants to give it, like at a real box office. If given (not `null` or empty), same rules as guest checkout (valid format, max 254 characters, stored lowercase).
 
 Response `201`:
@@ -760,7 +858,7 @@ Without an e-mail the response has `"email": null`.
 Rules:
 1. Screening not found, not published, of an unpublished movie, or of another theatre → `404 SCREENING_NOT_FOUND`.
 2. `starts_at <= now()` → `409 SALES_CLOSED` — sales close at the start, as online (OQ-012).
-3. Seats, wheelchair spaces, ticket types, max 10 tickets, cleanup of expired holds and reservations, seat locking (unique index, `23505` → `409 SEATS_UNAVAILABLE` with `details.seatIds`), screening row lock for wheelchair spaces (`409 WHEELCHAIR_SPACES_UNAVAILABLE` with `details.available`) and reference generation: exactly as `POST /api/bookings`.
+3. Seats, wheelchair spaces, ticket types, at least 1 ticket (no upper limit — the cashier can sell the whole hall), cleanup of expired holds and reservations, seat locking (unique index, `23505` → `409 SEATS_UNAVAILABLE` with `details.seatIds`), screening row lock for wheelchair spaces (`409 WHEELCHAIR_SPACES_UNAVAILABLE` with `details.available`) and reference generation: exactly as `POST /api/bookings`.
 4. Pricing as `POST /api/bookings` (see "Pricing"), but **no loyalty discount** (no customer account): every `discountNote` is `null`, `wheelchairDiscounts` is `0`.
 5. Created and paid in ONE transaction:
    - booking: `status = 'paid'`, `user_id = NULL`, `guest_email` = the e-mail or `NULL`, `sold_by_cashier_id` = caller, `hold_expires_at = NULL`, `payment_deadline = NULL`;
@@ -770,6 +868,36 @@ Rules:
 - The record of the sale is the payment row (amount, time, cashier) and the booking reference shown to the customer.
 - A sale with an e-mail can also be found by that e-mail (`GET /api/cashier/bookings?email=…`) and read with `GET /api/bookings/:reference?email=…`.
 - The e-mail is stored as `guest_email` only; the sale is never linked to a customer account, so it does not appear in "My bookings" and does not count towards the loyalty discount.
+
+## Private screenings — FR-037
+
+An admin can reserve an entire screening for a company after arranging the sale outside the app. The company pays by invoice; the screening is not sold online or at the cashier. This is a flag on one screening, not a hall-seat block.
+
+### `PUT /api/admin/screenings/:id/private`
+
+Admin only. Request:
+
+```json
+{ "companyName": "Acme Ltd" }
+```
+
+- `companyName` is trimmed and must contain 1–100 characters; invalid input → `400 VALIDATION_ERROR`, `details.fields.companyName`.
+- Returns `200` with the admin screening object, including `privateFor`. Calling this for an already-private screening changes the company name.
+- Unknown screening → `404 SCREENING_NOT_FOUND`; invalid id → `400 VALIDATION_ERROR`.
+- If the screening has started → `409 SALES_CLOSED`.
+- Before checking tickets, expired holds and reservations are expired and their tickets deleted. Any remaining paid ticket, unexpired hold ticket, or unexpired reservation ticket → `409 SCREENING_HAS_TICKETS`, `details.ticketCount`.
+- The screening row is locked before checking tickets. Online holds and cashier sales take the same row lock and check its private status after acquiring it, so only the hold or the private reservation can win a race.
+
+### `DELETE /api/admin/screenings/:id/private`
+
+Admin only. Returns `200` with the admin screening object, setting `privateFor` to `null`. Releasing a screening that is already public returns it unchanged.
+
+### Private screening visibility and sales
+
+- Public movie lists and movie programmes omit private screenings. A movie with no other upcoming public screenings is omitted from the movie list and has an empty `screenings` array in its detail.
+- Public `GET /api/screenings/:id/seats` and `POST /api/bookings` treat a private screening as not found (`404 SCREENING_NOT_FOUND`).
+- `GET /api/cashier/screenings` still includes private screenings and their `privateFor` company name. `POST /api/cashier/sales` returns `409 SCREENING_PRIVATE`.
+- Admin screening lists and details retain private screenings and include `privateFor` (`null` or the company name). Admin edit and delete behavior is unchanged.
 
 ### Schema change — migration `004_cashier_sales.sql` (FR-029 card)
 
@@ -902,6 +1030,7 @@ Seats are sorted by `posY`, then `posX`. `type` is `normal`, `owner` or `blocked
   "basePrice": 12.5,
   "isPremiere": false,
   "published": true,
+  "privateFor": null,
   "movie": { "id": 3, "title": "Dune: Part Two", "durationMinutes": 166, "published": true },
   "hall": { "id": 1, "name": "Hall 1" },
   "theatre": { "id": 1, "name": "Cinema RIO Oulu", "city": "oulu" },
@@ -912,6 +1041,8 @@ Seats are sorted by `posY`, then `posX`. `type` is `normal`, `owner` or `blocked
   "revenue": 175
 }
 ```
+
+- `privateFor` is `null` for a public screening, or the company name for a private screening.
 
 - `endsAt` = `startsAt` + movie duration (computed, not stored).
 - `ticketsSold` = tickets of bookings with status `paid`; `ticketsHeld` = tickets of valid holds; `ticketsReserved` = tickets of reservations with `payment_deadline > now()`. Seat 1 (owner) is never counted. Wheelchair spaces are counted (they are tickets).

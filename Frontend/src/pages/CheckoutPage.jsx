@@ -4,6 +4,7 @@ import { cancelBooking, getBooking, payBooking, reserveBooking } from "../api/bo
 import { ApiError } from "../api/client.js";
 import { getScreeningSeats } from "../api/screenings.js";
 import { useAuth } from "../auth/useAuth.js";
+import { ReservationLimitText } from "../components/CallTheatre.jsx";
 import CancelReservationDialog from "../components/CancelReservationDialog.jsx";
 import Poster from "../components/Poster.jsx";
 import SeatChips from "../components/SeatChips.jsx";
@@ -16,7 +17,6 @@ import {
   cancelErrorMessage,
   formatDeadline,
   isReservationClosed,
-  phoneHref,
   RESERVATION_LIMIT,
   reservationDeadline,
 } from "../utils/reservations.js";
@@ -328,19 +328,6 @@ function OrDivider() {
   );
 }
 
-// The theatre's phone number, for customers who need more than the reservation limit.
-function CallTheatre({ theatre, children }) {
-  if (!theatre) return <>{children}.</>;
-  return (
-    <>
-      {children}:{" "}
-      <a href={phoneHref(theatre.phone)} className={`whitespace-nowrap ${TEXT_LINK_CLASSES}`}>
-        {theatre.phone}
-      </a>
-    </>
-  );
-}
-
 function ReserveOption({ reference, startsAt, ticketCount, theatre, now, onReserved, onError }) {
   const [reserving, setReserving] = useState(false);
   const [reserveError, setReserveError] = useState(null);
@@ -367,7 +354,7 @@ function ReserveOption({ reference, startsAt, ticketCount, theatre, now, onReser
       } else if (error.code === "RESERVATION_LIMIT") {
         // Earlier reservations of the same screening count too; the hold can still be paid.
         setReserveError({
-          message: error.message,
+          message: `You can reserve at most ${RESERVATION_LIMIT} seats per screening.`,
           alreadyReserved: error.details?.alreadyReserved ?? 0,
           showPhone: true,
         });
@@ -379,14 +366,7 @@ function ReserveOption({ reference, startsAt, ticketCount, theatre, now, onReser
 
   function hint() {
     if (closed) return "Reservations close 2 hours before the screening.";
-    if (overLimit) {
-      return (
-        <CallTheatre theatre={theatre}>
-          You can reserve at most {RESERVATION_LIMIT} seats per screening. Pay now or call the
-          cinema
-        </CallTheatre>
-      );
-    }
+    if (overLimit) return <ReservationLimitText theatre={theatre} atCheckout />;
     return `Pay at the latest 2 hours before the screening (by ${formatDeadline(reservationDeadline(startsAt))}).`;
   }
 
@@ -411,10 +391,10 @@ function ReserveOption({ reference, startsAt, ticketCount, theatre, now, onReser
             ` You already have ${reserveError.alreadyReserved} reserved ${
               reserveError.alreadyReserved === 1 ? "seat" : "seats"
             } for this screening.`}
-          {reserveError.showPhone && theatre && (
+          {reserveError.showPhone && (
             <>
               {" "}
-              <CallTheatre theatre={theatre}>Call {theatre.name}</CallTheatre>
+              <ReservationLimitText theatre={theatre} atCheckout />
             </>
           )}
         </p>

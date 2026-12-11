@@ -51,7 +51,7 @@ function SummaryLine({ count, label, price }) {
   );
 }
 
-function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onBack }) {
+function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onPrivate, onBack }) {
   const selection = useSeatSelection(initialData, initialLoadedAt);
   const [step, setStep] = useState("seats");
   const [email, setEmail] = useState("");
@@ -68,6 +68,9 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
   const showCheckout = step === "checkout" && canContinue;
   const total = ticketsTotal(prices, ticketTypes, wheelchairSpaces);
   const salesClosed = Date.parse(screening.startsAt) <= selection.loadedAt;
+  const availableSeatCount = seats.filter((seat) => seat.state === "available").length;
+  const allSeatsSelected =
+    availableSeatCount > 0 && selectedSeats.length === availableSeatCount;
   const lonelyCheck = useLonelySeatCheck({
     screeningId: screening.id,
     seats: selectedSeats,
@@ -84,6 +87,12 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
     if (sale.submitting) return;
     setSale((current) => (current.alert ? { ...current, alert: null } : current));
     selection.toggleSeat(seatId);
+  }
+
+  function selectAllSeats(selectAll) {
+    if (sale.submitting) return;
+    setSale((current) => (current.alert ? { ...current, alert: null } : current));
+    selection.selectAllSeats(selectAll);
   }
 
   function handleSubmit(event) {
@@ -112,6 +121,8 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
 
       if (code === "SALES_CLOSED") {
         onSalesClosed();
+      } else if (code === "SCREENING_PRIVATE") {
+        onPrivate();
       } else if (code === "SEATS_UNAVAILABLE") {
         const takenIds = error.details?.seatIds ?? [];
         setSale({ ...IDLE_SALE, alert: { text: takenSeatsMessage(seats, takenIds), retry: false } });
@@ -177,12 +188,30 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
             <p role="status" className="min-h-5 text-sm text-rio-gold-light">
               {selection.refreshMessage}
             </p>
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 font-semibold text-white/85">
+                <input
+                  id="sell-all-tickets"
+                  type="checkbox"
+                  checked={allSeatsSelected}
+                  onChange={(event) => selectAllSeats(event.target.checked)}
+                  disabled={sale.submitting || availableSeatCount === 0}
+                  aria-describedby="sell-all-tickets-hint"
+                  className="accent-rio-gold"
+                />
+                Sell all tickets
+              </label>
+              <p id="sell-all-tickets-hint" className="text-xs text-white/60">
+                {availableSeatCount === 0
+                  ? "No seats are left for this screening."
+                  : `Selects all ${availableSeatCount} available seats. Add wheelchair spaces in the summary.`}
+              </p>
+            </div>
             <SeatMap
               seats={seats}
               selectedIds={selection.selectedIds}
               onToggle={toggleSeat}
               hallName={hall.name}
-              maxSelected={selection.maxSeats}
             />
             <SeatLegend />
           </section>
@@ -279,7 +308,7 @@ function SaleCheckout({ initialData, initialLoadedAt, onSold, onSalesClosed, onB
 }
 
 // FR-029 steps 2 and 3: the public seat map of the screening, ticket types, optional e-mail, sale.
-function SaleSeatStep({ screeningId, onSold, onSalesClosed, onBack }) {
+function SaleSeatStep({ screeningId, onSold, onSalesClosed, onPrivate, onBack }) {
   const seatMap = useScreeningSeats(screeningId);
 
   if (seatMap.isLoading) {
@@ -323,6 +352,7 @@ function SaleSeatStep({ screeningId, onSold, onSalesClosed, onBack }) {
       initialLoadedAt={seatMap.loadedAt}
       onSold={onSold}
       onSalesClosed={onSalesClosed}
+      onPrivate={onPrivate}
       onBack={onBack}
     />
   );

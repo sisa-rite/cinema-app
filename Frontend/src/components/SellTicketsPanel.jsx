@@ -30,6 +30,11 @@ function SellTicketsPanel() {
         onSalesClosed={() =>
           showScreenings("Sales for that screening have just closed. Choose another screening.")
         }
+        onPrivate={() =>
+          showScreenings(
+            "That screening has just been reserved for a company and cannot be sold. Choose another screening.",
+          )
+        }
         onBack={() => showScreenings()}
       />
     );

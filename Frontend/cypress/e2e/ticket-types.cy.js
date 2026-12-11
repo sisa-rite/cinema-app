@@ -73,7 +73,7 @@ describe("Ticket types and wheelchair spaces", () => {
     });
   });
 
-  it("allows wheelchair spaces without seats and shares the 10-ticket limit", () => {
+  it("allows wheelchair spaces without seats and has no ticket limit", () => {
     openScreening().then((prices) => {
       step("Add wheelchair space").click();
       cy.contains("h2", "Your tickets (1)");
@@ -83,15 +83,22 @@ describe("Ticket types and wheelchair spaces", () => {
       for (let index = 0; index < 3; index += 1) step("Add wheelchair space").click();
       count("wheelchair-spaces").should("have.text", "4");
 
-      selectSeats(6);
-      cy.contains("h2", "Your tickets (10)");
-      cy.contains("You can select up to 6 seats.");
-      cy.get(AVAILABLE_SEATS).first().should("be.disabled");
-      step("Add wheelchair space").should("be.disabled");
-      cy.contains("One order can have up to 10 tickets.");
-
-      step("Remove wheelchair space").click();
+      selectSeats(8);
+      cy.contains("h2", "Your tickets (12)");
       cy.get(AVAILABLE_SEATS).first().should("be.enabled");
+      cy.contains("You can select up to").should("not.exist");
+      cy.contains("One order can have up to").should("not.exist");
+      // A guest sees no reservation notice, whatever the number of tickets.
+      cy.get('[data-testid="reservation-limit-notice"]').should("not.exist");
+
+      // 18 seats are all listed; from the 19th seat on, the first 18 and "…".
+      selectSeats(10);
+      cy.contains("h2", "Your tickets (22)");
+      cy.get('[aria-labelledby="selection-summary-title"] ul li').should("have.length", 18);
+      cy.get('[data-testid="more-seats"]').should("not.exist");
+      selectSeats(1);
+      cy.get('[aria-labelledby="selection-summary-title"] ul li').should("have.length", 19);
+      cy.get('[data-testid="more-seats"]').should("contain", "…").and("contain", "and 1 more seat");
     });
   });
 });

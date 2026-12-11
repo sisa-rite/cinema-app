@@ -2,10 +2,37 @@ import { useEffect, useRef, useState } from "react";
 import { getCashierScreenings } from "../api/cashier.js";
 import { formatFullDate, formatTime } from "../utils/format.js";
 import AgeRatingBadge from "./AgeRatingBadge.jsx";
+import PrivateBadge from "./PrivateBadge.jsx";
 import StateMessage from "./StateMessage.jsx";
 
 const GOLD_BUTTON_CLASSES =
   "rounded-full bg-rio-gold px-8 py-2 text-lg font-semibold text-rio-black transition-colors hover:bg-rio-gold-light";
+
+function ScreeningSummary({ screening, children }) {
+  return (
+    <>
+      <time
+        dateTime={screening.startsAt}
+        className="w-16 shrink-0 font-display text-2xl font-bold text-white"
+      >
+        {formatTime(screening.startsAt)}
+      </time>
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex flex-wrap items-center gap-2 font-semibold text-rio-gold-light">
+          {screening.movie.title}
+          {screening.movie.ageRating && <AgeRatingBadge rating={screening.movie.ageRating} />}
+          {screening.isPremiere && (
+            <span className="rounded-sm bg-rio-red px-1.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide text-rio-gold">
+              Premiere
+            </span>
+          )}
+        </span>
+        <span className="block text-sm text-white/70">{screening.hallName}</span>
+        {children}
+      </span>
+    </>
+  );
+}
 
 // FR-029 step 1: the cashier's own theatre's screenings of one Helsinki day that have not started.
 function SaleScreeningList({
@@ -87,34 +114,32 @@ function SaleScreeningList({
       <ul className="space-y-3">
         {result.screenings.map((screening) => (
           <li key={screening.id}>
-            <button
-              type="button"
-              data-testid="sale-screening"
-              onClick={() => onSelect(screening)}
-              className="flex w-full items-center gap-4 rounded-xl border border-rio-gold/30 bg-rio-surface px-4 py-3 text-left transition-colors hover:border-rio-gold focus-visible:border-rio-gold sm:gap-6 sm:px-6"
-            >
-              <time
-                dateTime={screening.startsAt}
-                className="w-16 shrink-0 font-display text-2xl font-bold text-white"
+            {screening.privateFor ? (
+              // FR-037: reserved for a company, so it is listed but cannot be opened for sale.
+              <div
+                data-testid="sale-screening-private"
+                className="flex w-full items-center gap-4 rounded-xl border border-white/15 bg-rio-surface/60 px-4 py-3 sm:gap-6 sm:px-6"
               >
-                {formatTime(screening.startsAt)}
-              </time>
-              <span className="min-w-0 flex-1 space-y-1">
-                <span className="flex flex-wrap items-center gap-2 font-semibold text-rio-gold-light">
-                  {screening.movie.title}
-                  {screening.movie.ageRating && <AgeRatingBadge rating={screening.movie.ageRating} />}
-                  {screening.isPremiere && (
-                    <span className="rounded-sm bg-rio-red px-1.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide text-rio-gold">
-                      Premiere
-                    </span>
-                  )}
+                <ScreeningSummary screening={screening}>
+                  <span className="flex flex-wrap items-center gap-2 pt-1 text-sm text-white/70">
+                    <PrivateBadge companyName={screening.privateFor} />
+                    Reserved for a company — not for sale
+                  </span>
+                </ScreeningSummary>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="sale-screening"
+                onClick={() => onSelect(screening)}
+                className="flex w-full items-center gap-4 rounded-xl border border-rio-gold/30 bg-rio-surface px-4 py-3 text-left transition-colors hover:border-rio-gold focus-visible:border-rio-gold sm:gap-6 sm:px-6"
+              >
+                <ScreeningSummary screening={screening} />
+                <span aria-hidden="true" className="text-2xl text-rio-gold">
+                  ›
                 </span>
-                <span className="block text-sm text-white/70">{screening.hallName}</span>
-              </span>
-              <span aria-hidden="true" className="text-2xl text-rio-gold">
-                ›
-              </span>
-            </button>
+              </button>
+            )}
           </li>
         ))}
       </ul>
